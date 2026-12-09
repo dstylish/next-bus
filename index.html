@@ -32,6 +32,9 @@ header{padding:20px 0 6px}
 .logo svg{width:34px;height:34px}
 header h1{font-size:21px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.01em}
 header p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);border-radius:99px;padding:4px;margin-top:14px}
+.seg button{border:0;background:transparent;color:var(--mut);min-height:44px;border-radius:99px;font-weight:800;font-size:16px}
+.seg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 2px 8px light-dark(#14213d1a,#0006)}
 .answer{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-top:14px;box-shadow:0 8px 24px light-dark(#14213d0d,#0004)}
 .answer .head{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .answer .k{font-size:14px;color:var(--mut);margin:0}
@@ -106,11 +109,15 @@ a{color:var(--blue)}
   </div>
   <div>
     <h1>Next bus to Southbourne Grove</h1>
-    <p>X30 or 25 · Grove Road shops or The Chase, Rayleigh</p>
+    <p id="subtitle">X30 or 25 · Grove Road shops or The Chase, Rayleigh</p>
   </div>
 </div></header>
 
 <main class="wrap">
+  <div class="seg" role="radiogroup" aria-label="Where are you catching the bus?">
+    <button type="button" role="radio" data-mode="school" aria-checked="true">School</button>
+    <button type="button" role="radio" data-mode="station" aria-checked="false">Station</button>
+  </div>
   <section class="answer" aria-live="polite">
     <div class="head">
       <div>
@@ -159,10 +166,17 @@ a{color:var(--blue)}
 const API = 'https://bustimes.org';
 const LINES = ['25', 'X30'];
 // Southend-bound stops. Coordinates are [lng, lat].
-const STOPS = [
-  {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, near The Chase', usual: '25', ll: [0.623023, 51.584471]},
-  {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'X30', ll: [0.619550, 51.579071]}
-];
+const MODES = {
+  school: {label: 'X30 or 25 · Grove Road shops or The Chase, Rayleigh', stops: [
+    {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, near The Chase', usual: 'the 25', ll: [0.623023, 51.584471]},
+    {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'the X30', ll: [0.619550, 51.579071]}
+  ]},
+  station: {label: 'X30 or 25 · Rayleigh Railway Station', stops: [
+    {id: 'station', atco: '15001000109', name: 'Rayleigh Station', where: 'Opposite the railway station, Southend-bound side', usual: 'X30 or 25', ll: [0.600937, 51.589297]}
+  ]}
+};
+let mode = (() => {try {return localStorage.getItem('mode') === 'station' ? 'station' : 'school';} catch (e) {return 'school';}})();
+let STOPS = MODES[mode].stops;
 const SBG = [0.678985, 51.556378]; // Southbourne Grove (opp Bridgwater Drive)
 // Box covering Chelmsford/Wickford down to Westcliff, so approaching buses are seen early
 const BOX = 'xmin=0.44&ymin=51.54&xmax=0.72&ymax=51.75';
@@ -308,7 +322,7 @@ function render(results) {
         <p class="where">Due ${hhmm(a.eta)}${a.sbg ? ' · at Southbourne Grove about ' + hhmm(a.sbg) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
       </div>`;
     }).join('');
-    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually the ${st.usual}</p>${rows || '<p class="none">No live ' + st.usual + ' heading this way yet. Buses appear once they\'re running towards Rayleigh.</p>'}</section>`;
+    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually ${st.usual}</p>${rows || '<p class="none">No live ' + st.usual.replace('the ', '') + ' heading this way yet. Buses appear once they\'re running towards Rayleigh.</p>'}</section>`;
   }).join('');
   $('stops').innerHTML = html;
 
@@ -374,20 +388,21 @@ function ensureMap() {
 }
 
 // Plain-English status for any X30/25 on the road
+const yours = () => STOPS.length > 1 ? 'your stops' : 'your stop';
 function describe(f) {
   const {v, a} = f;
   const towardsSBG = metres(v.coordinates, SBG);
   if (a) {
     const where = (a.nearM < 60 ? 'at ' : 'near ') + a.nearName;
     if (a.status === 'coming') return {where, why: 'coming your way', good: true};
-    if (a.status === 'passed') return {where, why: 'already past your stops, heading to ' + (a.dest || 'Southend')};
+    if (a.status === 'passed') return {where, why: 'already past ' + yours() + ', heading to ' + (a.dest || 'Southend')};
     if (a.status === 'away') return {where, why: 'going away from Southbourne Grove, to ' + (a.dest || '?')};
-    return {where, why: /southend|leigh|westcliff/i.test(a.dest) ? 'on a route that skips your stops, to ' + a.dest : 'going the other way, to ' + (a.dest || '?')};
+    return {where, why: /southend|leigh|westcliff/i.test(a.dest) ? 'on a route that skips ' + yours() + ', to ' + a.dest : 'going the other way, to ' + (a.dest || '?')};
   }
   // No timetable to go on: judge by position and destination
   const southend = /southend|leigh|westcliff/i.test(v.destination || '');
   const closer = Math.min(...STOPS.map(s => metres(s.ll, SBG)));
-  const why = southend ? (towardsSBG < closer - 200 ? 'probably already past your stops, heading to ' + v.destination : 'heading to ' + v.destination + ' (no live timetable, so no countdown)') : 'going to ' + (v.destination || 'unknown');
+  const why = southend ? (towardsSBG < closer - 200 ? 'probably already past ' + yours() + ', heading to ' + v.destination : 'heading to ' + v.destination + ' (no live timetable, so no countdown)') : 'going to ' + (v.destination || 'unknown');
   return {where: compass(v.heading) ? 'heading ' + compass(v.heading) : '', why: why + (f.why ? ' — ' + f.why : '')};
 }
 
@@ -450,6 +465,18 @@ function renderFleet(fleet) {
   $('fleet').innerHTML = rows.length ? rows.join('') : '<li>None on the road right now.</li>';
 }
 
+// School / Station switch
+function setMode(m) {
+  mode = m; STOPS = MODES[m].stops;
+  try {localStorage.setItem('mode', m);} catch (e) {}
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-checked', String(b.dataset.mode === m));
+  $('subtitle').textContent = MODES[m].label;
+  fitted = false;
+  $('stops').innerHTML = '';
+  $('answer').textContent = 'Checking buses…';
+}
+for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => {if (b.dataset.mode !== mode) {setMode(b.dataset.mode); load();}});
+setMode(mode);
 $('refresh').addEventListener('click', load);
 load();
 setInterval(() => {if (!document.hidden) load();}, 20000);
