@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 /* VOICE: a calm journey app — one clear answer, no clutter.
-   IDEA: Citymapper-style soft cards; a "leave in" ring that empties as time runs out.
+   IDEA: Citymapper-style soft cards; a countdown ring that empties as the bus gets close.
    PICTURE: the answer card with the ring, then a live map of the nearest bus.
    COLOUR/TYPE: pale blue ground, white cards, route blue, go-green, amber/red as time runs out; Manrope.
    LAYOUT: one column, phone first. */
@@ -114,7 +114,7 @@ a{color:var(--blue)}
   <section class="answer" aria-live="polite">
     <div class="head">
       <div>
-        <p class="k">Walk to</p>
+        <p class="k">Next bus at</p>
         <p class="walk" id="answer">Checking buses…</p>
       </div>
       <div class="ring" id="ring" aria-hidden="true">
@@ -146,10 +146,8 @@ a{color:var(--blue)}
   </details>
 
   <details>
-    <summary>Walking times and settings</summary>
-    <label>Minutes to walk to Grove Road shops <input id="walk_grove" type="number" min="0" max="30" inputmode="numeric"></label>
-    <label>Minutes to walk to The Chase <input id="walk_chase" type="number" min="0" max="30" inputmode="numeric"></label>
-    <p class="fine">A bus only counts as catchable if it's due at the stop after you could walk there. Refreshes every 20 seconds while this page is open. Bus positions come from operators via the Bus Open Data Service, through bustimes.org; times are estimates from where the bus is now. Check the live stop pages if in doubt:
+    <summary>About this page</summary>
+    <p class="fine">Refreshes every 20 seconds while this page is open. Bus positions come from operators via the Bus Open Data Service, through bustimes.org; times are estimates from where the bus is now. Check the live stop pages if in doubt:
       <a href="https://bustimes.org/stops/15001100112">Grove Road shops</a> ·
       <a href="https://bustimes.org/stops/15001101706">The Chase</a>.</p>
   </details>
@@ -162,8 +160,8 @@ const API = 'https://bustimes.org';
 const LINES = ['25', 'X30'];
 // Southend-bound stops. Coordinates are [lng, lat].
 const STOPS = [
-  {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, near The Chase', usual: '25', ll: [0.623023, 51.584471], walk: 5},
-  {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'X30', ll: [0.619550, 51.579071], walk: 5}
+  {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, near The Chase', usual: '25', ll: [0.623023, 51.584471]},
+  {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'X30', ll: [0.619550, 51.579071]}
 ];
 const SBG = [0.678985, 51.556378]; // Southbourne Grove (opp Bridgwater Drive)
 // Box covering Chelmsford/Wickford down to Westcliff, so approaching buses are seen early
@@ -297,56 +295,55 @@ function render(results) {
   const opts = [];
   const html = STOPS.map(st => {
     const buses = results.filter(r => r.at[st.id]).sort((a, b) => a.at[st.id].eta - b.at[st.id].eta).slice(0, 3);
-    const walkBy = Date.now() + st.walk * 60000;
-    buses.forEach(b => {if (b.at[st.id].eta >= walkBy) opts.push({st, b, a: b.at[st.id]});});
+    buses.forEach(b => opts.push({st, b, a: b.at[st.id]}));
     const rows = buses.map(b => {
-      const a = b.at[st.id], can = a.eta >= walkBy, late = Math.round(b.delay / 60000);
+      const a = b.at[st.id], late = Math.round(b.delay / 60000);
       // route strip: bus position, stops in between, our stop
       const n = Math.min(a.stopsAway, 8);
       const dots = '<em class="bus" title="bus"></em>' + Array.from({length: n}, () => '<i></i><em></em>').join('') + '<i></i><em class="me" title="' + esc(st.name) + '"></em>';
-      return `<div class="row ${can ? '' : 'miss'}">
+      return `<div class="row">
         <div class="top"><div><span class="pill ${b.line === 'X30' ? 'x' : ''}">${esc(b.line)}</span>${esc(b.dest)}</div><div class="mins">${minsTxt(a.eta)}</div></div>
         <div class="strip" aria-hidden="true">${dots}</div>
         <p class="where">Now nearest <b>${esc(b.nearName)}</b>${b.nearM > 250 ? ' (' + (b.nearM / 1000).toFixed(1) + ' km away)' : ''} · ${a.stopsAway === 0 ? 'next stop is yours' : a.stopsAway + ' stop' + (a.stopsAway === 1 ? '' : 's') + ' before yours'}</p>
-        <p class="where">Due ${hhmm(a.eta)}${a.sbg ? ' · at Southbourne Grove about ' + hhmm(a.sbg) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}${can ? '' : ' · too soon to walk there'}</p>
+        <p class="where">Due ${hhmm(a.eta)}${a.sbg ? ' · at Southbourne Grove about ' + hhmm(a.sbg) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
       </div>`;
     }).join('');
-    return `<section class="stop"><h2>${esc(st.name)} <small>${st.walk} min walk</small></h2><p class="where">${esc(st.where)} · usually the ${st.usual}</p>${rows || '<p class="none">No live ' + st.usual + ' heading this way yet. Buses appear once they\'re running towards Rayleigh.</p>'}</section>`;
+    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually the ${st.usual}</p>${rows || '<p class="none">No live ' + st.usual + ' heading this way yet. Buses appear once they\'re running towards Rayleigh.</p>'}</section>`;
   }).join('');
   $('stops').innerHTML = html;
 
-  // Best choice: earliest at Southbourne Grove, otherwise earliest at the stop
-  opts.sort((x, y) => (x.a.sbg ?? x.a.eta + 15 * 60000) - (y.a.sbg ?? y.a.eta + 15 * 60000));
+  // Next bus: whichever reaches its stop soonest
+  opts.sort((x, y) => x.a.eta - y.a.eta);
   const best = opts[0];
   if (best) {
-    const leave = Math.round((best.a.eta - Date.now()) / 60000) - best.st.walk;
+    const mins = Math.round((best.a.eta - Date.now()) / 60000);
     $('answer').textContent = best.st.name;
     $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>due at the stop ${hhmm(best.a.eta)} · bus is near ${esc(best.b.nearName)}`;
-    setRing(leave, best.b.line);
+    setRing(mins, best.b.line);
   } else {
-    $('answer').textContent = 'No bus to catch yet';
-    $('answerSub').textContent = results.length ? 'The buses heading this way are due too soon to walk to. Check again shortly.' : 'No X30 or 25 is live and heading to Southbourne Grove right now.';
+    $('answer').textContent = 'No bus coming yet';
+    $('answerSub').textContent = 'No X30 or 25 is live and heading to Southbourne Grove right now.';
     setRing(null);
   }
 }
 
-// The "leave in" ring: full at 10+ minutes, empties as leaving time gets close
-function setRing(leave, line) {
+// Countdown ring: full at 15+ minutes, empties as the bus gets close to the stop
+function setRing(mins, line) {
   const C = 213.6, arc = $('ringArc'), chip = $('chip'), num = $('ringNum');
-  if (leave == null) {
+  if (mins == null) {
     arc.style.strokeDashoffset = C;
     num.innerHTML = '<span>–</span>';
     chip.className = 'chip idle';
-    chip.textContent = 'Nothing to catch yet';
+    chip.textContent = 'No bus on its way yet';
     return;
   }
-  const m = Math.max(0, leave);
-  arc.style.strokeDashoffset = C * (1 - Math.min(m, 10) / 10);
-  arc.style.stroke = m <= 1 ? 'var(--red)' : m <= 3 ? 'var(--amber)' : 'var(--go)';
-  if (m === 0) arc.style.strokeDashoffset = 0; // full red ring = go now
-  num.innerHTML = m === 0 ? '<span>Go</span>' : `<span>${m}<small>min</small></span>`;
-  chip.className = 'chip ' + (m === 0 ? 'now' : m <= 3 ? 'warn' : '');
-  chip.textContent = (m === 0 ? 'Leave now' : `Leave in ${m} min`) + ' · ' + line;
+  const m = Math.max(0, mins);
+  arc.style.strokeDashoffset = C * (1 - Math.min(m, 15) / 15);
+  arc.style.stroke = m <= 2 ? 'var(--red)' : m <= 5 ? 'var(--amber)' : 'var(--go)';
+  if (m === 0) arc.style.strokeDashoffset = 0; // full red ring = due now
+  num.innerHTML = m === 0 ? '<span>Due</span>' : `<span>${m}<small>min</small></span>`;
+  chip.className = 'chip ' + (m <= 2 ? 'now' : m <= 5 ? 'warn' : '');
+  chip.textContent = line + (m === 0 ? ' due now' : ` reaches the stop in ${m} min`);
 }
 
 // ---- Nearest bus: words + live map ----
@@ -453,12 +450,6 @@ function renderFleet(fleet) {
   $('fleet').innerHTML = rows.length ? rows.join('') : '<li>None on the road right now.</li>';
 }
 
-for (const st of STOPS) {
-  const el = $('walk_' + st.id), saved = parseInt(store.get('walk_' + st.id), 10);
-  if (!isNaN(saved)) st.walk = saved;
-  el.value = st.walk;
-  el.addEventListener('change', () => {const v = Math.max(0, Math.min(30, parseInt(el.value, 10) || 0)); st.walk = v; el.value = v; store.set('walk_' + st.id, v); load();});
-}
 $('refresh').addEventListener('click', load);
 load();
 setInterval(() => {if (!document.hidden) load();}, 20000);
