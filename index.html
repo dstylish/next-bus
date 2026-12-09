@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1526" media="(prefers-color-scheme: dark)">
+<title>Next bus to Southbourne Grove</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231d4ed8'/%3E%3Crect x='12' y='14' width='40' height='32' rx='7' fill='%23fff'/%3E%3Crect x='16' y='19' width='32' height='12' rx='3' fill='%231d4ed8'/%3E%3Ccircle cx='21' cy='48' r='5' fill='%23fff'/%3E%3Ccircle cx='43' cy='48' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231d4ed8'/%3E%3Crect x='12' y='14' width='40' height='32' rx='7' fill='%23fff'/%3E%3Crect x='16' y='19' width='32' height='12' rx='3' fill='%231d4ed8'/%3E%3Ccircle cx='21' cy='48' r='5' fill='%23fff'/%3E%3Ccircle cx='43' cy='48' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* VOICE: a calm journey app — one clear answer, no clutter.
+   IDEA: Citymapper-style soft cards; a "leave in" ring that empties as time runs out.
+   PICTURE: the answer card with the ring, then a live map of the nearest bus.
+   COLOUR/TYPE: pale blue ground, white cards, route blue, go-green, amber/red as time runs out; Manrope.
+   LAYOUT: one column, phone first. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f6fb,#0e1526);--ink:light-dark(#14213d,#e8eefc);--mut:light-dark(#5b6b86,#9fb0cf);--card:light-dark(#fff,#172238);--line:light-dark(#e3e9f3,#26344f);--soft:light-dark(#cdd8ec,#33456a);--blue:light-dark(#1d4ed8,#6f9bff);--blueT:light-dark(#e7efff,#1d2c52);--go:#19b37b;--goT:light-dark(#e3f6ee,#123a2e);--goInk:light-dark(#0f6b4a,#7fe0b8);--amber:#f59e0b;--red:#e5484d;--acc:#d6336c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:620px;margin:0 auto;padding:0 16px}
+header{padding:20px 0 6px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:48px;height:48px;flex:none;border-radius:14px;background:var(--blue);display:grid;place-items:center;box-shadow:0 6px 16px light-dark(#1d4ed833,#0006)}
+.logo svg{width:34px;height:34px}
+header h1{font-size:21px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.01em}
+header p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.answer{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-top:14px;box-shadow:0 8px 24px light-dark(#14213d0d,#0004)}
+.answer .head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.answer .k{font-size:14px;color:var(--mut);margin:0}
+.answer .walk{font-size:clamp(28px,8vw,38px);font-weight:800;line-height:1.05;margin:2px 0 0;letter-spacing:-.02em}
+.ring{width:76px;height:76px;flex:none;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:7}
+.ring .track{stroke:var(--line)}
+.ring .arc{stroke:var(--go);stroke-linecap:round;transition:stroke-dashoffset .6s ease,stroke .3s}
+.ring .num{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:22px;line-height:1}
+.ring .num small{display:block;font-size:11px;font-weight:600;color:var(--mut);text-align:center}
+.chip{display:inline-block;margin-top:12px;background:var(--goT);color:var(--goInk);font-weight:700;font-size:14px;border-radius:99px;padding:4px 12px}
+.chip.warn{background:light-dark(#fef3c7,#3a2c0c);color:light-dark(#92400e,#fcd34d)}
+.chip.now{background:light-dark(#fde2e3,#3d1518);color:light-dark(#b42318,#ff9b9e)}
+.chip.idle{background:var(--bg);color:var(--mut)}
+.answer .sub{margin:10px 0 0;color:var(--mut);font-size:15px}
+.pill{display:inline-block;background:light-dark(#fde7ef,#3b1426);color:light-dark(#a3123f,#ff8fb6);font-weight:800;border-radius:99px;padding:1px 10px;margin-right:6px;font-size:.88em}
+.pill.x{background:var(--blueT);color:var(--blue)}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:14px 2px 6px;color:var(--mut);font-size:14px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.stop,.near,details{background:var(--card);border:1px solid var(--line);border-radius:20px;margin:12px 0}
+.stop{padding:16px}
+.stop h2{font-size:18px;margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-weight:800}
+.stop h2 small{font-weight:600;color:var(--mut);font-size:14px;white-space:nowrap}
+.row{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.row .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mins{font-size:28px;font-weight:800;white-space:nowrap}
+.mins span{font-size:14px;font-weight:600;color:var(--mut)}
+.where{margin:4px 0 0;color:var(--mut);font-size:15px}
+.where b{color:var(--ink)}
+.late{color:light-dark(#c2410c,#fdba74)}.miss{opacity:.55}
+.strip{display:flex;align-items:center;margin:10px 0 2px}
+.strip i{flex:1;height:3px;background:var(--soft)}
+.strip em{width:8px;height:8px;border-radius:50%;background:var(--soft);flex:none}
+.strip em.bus{background:var(--blue);width:14px;height:14px;box-shadow:0 0 0 4px var(--blueT)}
+.strip em.me{background:var(--go);width:14px;height:14px;box-shadow:0 0 0 4px var(--goT)}
+.none{color:var(--mut);margin:10px 0 0}
+details{padding:12px 16px;margin-bottom:12px}
+details:last-of-type{margin-bottom:28px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0}
+input{font:inherit;font-size:16px;width:80px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;text-align:right}
+.fine{font-size:13px;color:var(--mut)}
+a{color:var(--blue)}
+.near{overflow:hidden}
+.near .txt{padding:14px 16px}
+.near h2{font-size:14px;margin:0;color:var(--mut);font-weight:700}
+.near .big{font-size:21px;font-weight:800;line-height:1.25;margin:4px 0}
+.near .meta{margin:0;color:var(--mut);font-size:15px}
+#map{height:300px;background:var(--line)}
+.lbl{background:#d6336c;color:#fff;font:800 13px Manrope,sans-serif;border-radius:99px;padding:1px 8px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px #0004;display:inline-block}
+.lbl.x{background:#1d4ed8}.lbl.far{opacity:.55}
+.sdot{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--go);border:3px solid #fff;box-shadow:0 1px 4px #0005;vertical-align:middle;margin-right:4px}
+.stoplbl{vertical-align:middle;background:#fff;color:#0f6b4a;font:700 12px Manrope,sans-serif;border-radius:99px;padding:1px 8px;white-space:nowrap;display:inline-block;box-shadow:0 1px 4px #0003}
+.fleet{margin:8px 0 4px;padding:0;list-style:none}.fleet li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.err{background:light-dark(#fde2e3,#3d1518);color:light-dark(#7a1111,#ffb3b5);border-radius:16px;padding:12px;margin:12px 0;display:none}
+</style>
+</head>
+<body>
+<header><div class="wrap brand">
+  <div class="logo" aria-hidden="true">
+    <svg viewBox="0 0 40 40">
+      <rect x="5" y="6" width="30" height="24" rx="6" fill="#fff"/>
+      <rect x="8.5" y="10" width="23" height="9" rx="2.5" fill="#1d4ed8"/>
+      <rect x="8.5" y="22" width="6" height="3" rx="1.5" fill="#ffd400"/>
+      <rect x="25.5" y="22" width="6" height="3" rx="1.5" fill="#ffd400"/>
+      <rect x="14" y="7.5" width="12" height="1.6" rx=".8" fill="#9fb6f5"/>
+      <rect x="9" y="29" width="6" height="5" rx="2" fill="#fff"/>
+      <rect x="25" y="29" width="6" height="5" rx="2" fill="#fff"/>
+    </svg>
+  </div>
+  <div>
+    <h1>Next bus to Southbourne Grove</h1>
+    <p>X30 or 25 · Grove Road shops or The Chase, Rayleigh</p>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <section class="answer" aria-live="polite">
+    <div class="head">
+      <div>
+        <p class="k">Walk to</p>
+        <p class="walk" id="answer">Checking buses…</p>
+      </div>
+      <div class="ring" id="ring" aria-hidden="true">
+        <svg viewBox="0 0 80 80"><circle class="track" cx="40" cy="40" r="34"/><circle class="arc" id="ringArc" cx="40" cy="40" r="34" stroke-dasharray="213.6" stroke-dashoffset="213.6"/></svg>
+        <div class="num" id="ringNum"><span>–</span></div>
+      </div>
+    </div>
+    <span class="chip idle" id="chip">Live positions from bustimes.org</span>
+    <p class="sub" id="answerSub"></p>
+  </section>
+
+  <div class="bar"><span id="updated">Not updated yet</span><button id="refresh">Refresh</button></div>
+  <div class="err" id="err"></div>
+
+  <section class="near">
+    <div class="txt">
+      <h2>Where's the nearest bus?</h2>
+      <p class="big" id="nearBig">Looking…</p>
+      <p class="meta" id="nearMeta"></p>
+    </div>
+    <div id="map" role="img" aria-label="Map of live X30 and 25 buses near Rayleigh"></div>
+  </section>
+
+  <div id="stops"></div>
+
+  <details>
+    <summary>All X30 and 25 buses on the road</summary>
+    <ul class="fleet" id="fleet"><li>Loading…</li></ul>
+  </details>
+
+  <details>
+    <summary>Walking times and settings</summary>
+    <label>Minutes to walk to Grove Road shops <input id="walk_grove" type="number" min="0" max="30" inputmode="numeric"></label>
+    <label>Minutes to walk to The Chase <input id="walk_chase" type="number" min="0" max="30" inputmode="numeric"></label>
+    <p class="fine">A bus only counts as catchable if it's due at the stop after you could walk there. Refreshes every 20 seconds while this page is open. Bus positions come from operators via the Bus Open Data Service, through bustimes.org; times are estimates from where the bus is now. Check the live stop pages if in doubt:
+      <a href="https://bustimes.org/stops/15001100112">Grove Road shops</a> ·
+      <a href="https://bustimes.org/stops/15001101706">The Chase</a>.</p>
+  </details>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const API = 'https://bustimes.org';
+const LINES = ['25', 'X30'];
+// Southend-bound stops. Coordinates are [lng, lat].
+const STOPS = [
+  {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, near The Chase', usual: '25', ll: [0.623023, 51.584471], walk: 5},
+  {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'X30', ll: [0.619550, 51.579071], walk: 5}
+];
+const SBG = [0.678985, 51.556378]; // Southbourne Grove (opp Bridgwater Drive)
+// Box covering Chelmsford/Wickford down to Westcliff, so approaching buses are seen early
+const BOX = 'xmin=0.44&ymin=51.54&xmax=0.72&ymax=51.75';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const store = {get(k) {try {return localStorage.getItem(k)} catch (e) {return null}}, set(k, v) {try {localStorage.setItem(k, v)} catch (e) {}}};
+const tripCache = new Map();
+
+function metres(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * r, dLng = (b[0] - a[0]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+// fraction t along segment a→b closest to p, and the distance (flat approximation is fine at this scale)
+function project(p, a, b) {
+  const k = Math.cos(a[1] * Math.PI / 180);
+  const ax = a[0] * k, bx = b[0] * k, px = p[0] * k;
+  const dx = bx - ax, dy = b[1] - a[1];
+  const L = dx * dx + dy * dy;
+  let t = L ? ((px - ax) * dx + (p[1] - a[1]) * dy) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  const q = [(ax + t * dx) / k, a[1] + t * dy];
+  return {t, d: metres(p, q)};
+}
+// "HH:MM", "HH:MM:SS" (may be ≥24 after midnight) or ISO → ms timestamp near now
+function toMs(v) {
+  if (!v) return null;
+  if (/T/.test(v)) {const t = Date.parse(v); return isNaN(t) ? null : t;}
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(v);
+  if (!m) return null;
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  let t = d.getTime() + ((+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0))) * 1000;
+  const now = Date.now();
+  if (t - now > 12 * 3600e3) t -= 864e5;      // yesterday's late trip
+  else if (now - t > 12 * 3600e3) t += 864e5; // tomorrow's early trip
+  return t;
+}
+const timeOf = s => toMs(s.expected_departure_time || s.expected_arrival_time || s.aimed_departure_time || s.aimed_arrival_time);
+const hhmm = ms => new Date(ms).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+
+async function getJSON(url) {
+  const r = await fetch(url, {headers: {Accept: 'application/json'}});
+  if (!r.ok) throw new Error(r.status + ' from ' + url);
+  return r.json();
+}
+async function getTrip(id) {
+  if (!tripCache.has(id)) tripCache.set(id, getJSON(`${API}/api/trips/${id}/`).catch(e => {tripCache.delete(id); throw e;}));
+  return tripCache.get(id);
+}
+
+// Work out where a bus is along its trip and when it reaches our stops
+function analyse(v, trip) {
+  const times = (trip.times || []).filter(s => s.stop && s.stop.location);
+  if (times.length < 2) return null;
+  const pos = v.coordinates;
+  let best = {k: 0, t: 0, d: Infinity};
+  for (let k = 0; k < times.length - 1; k++) {
+    const p = project(pos, times[k].stop.location, times[k + 1].stop.location);
+    if (p.d < best.d) best = {k, t: p.t, d: p.d};
+  }
+  // nearest single stop, for "currently nearest to"
+  let near = 0, nd = Infinity;
+  times.forEach((s, i) => {const d = metres(pos, s.stop.location); if (d < nd) {nd = d; near = i;}});
+  // live delay: compare now with timetable time at the bus's current position
+  const ta = timeOf(times[best.k]), tb = timeOf(times[best.k + 1]);
+  const schedHere = ta != null && tb != null ? ta + best.t * (tb - ta) : ta;
+  const fix = Date.parse(v.datetime) || Date.now();
+  const delay = schedHere != null ? fix - schedHere : (v.delay || 0) * 1000;
+  const sbgIdx = times.findIndex((s, i) => i > best.k && (/southbourne|bridgwater/i.test(s.stop.name) || metres(s.stop.location, SBG) < 700));
+  const at = {};
+  for (const st of STOPS) {
+    const i = times.findIndex(s => s.stop.atco_code === st.atco);
+    if (i < 0) continue;
+    const passed = i < best.k + 1 && !(i === best.k && best.t < 0.15 && best.d < 60);
+    if (passed) continue;
+    if (sbgIdx >= 0 && sbgIdx < i) continue;
+    const sched = timeOf(times[i]);
+    let eta = sched != null ? sched + delay : null;
+    if (eta == null || eta < Date.now()) eta = Date.now() + metres(pos, times[i].stop.location) / 6; // ~22 km/h fallback
+    const sbgSched = sbgIdx > i ? timeOf(times[sbgIdx]) : null;
+    at[st.id] = {eta, stopsAway: Math.max(0, i - best.k - 1), sbg: sbgSched != null ? sbgSched + delay : null};
+  }
+  // Why this bus isn't useful, if it isn't
+  let status = 'coming';
+  if (!Object.keys(at).length) {
+    const mine = STOPS.map(st => times.findIndex(s => s.stop.atco_code === st.atco)).filter(i => i >= 0);
+    status = !mine.length ? 'notmine' : (mine.every(i => i <= best.k) ? 'passed' : 'away');
+  }
+  return {status, line: v.line, dest: v.destination || trip.headsign || '', reg: v.reg, nearName: times[near].stop.name, nearM: nd, delay, at, seg: best, idx: times, age: Date.now() - fix,
+    pos, heading: v.heading, prevName: times[best.k].stop.name, nextName: times[best.k + 1].stop.name};
+}
+
+async function load() {
+  $('refresh').disabled = true;
+  $('updated').textContent = 'Updating…';
+  try {
+    const all = await getJSON(`${API}/vehicles.json?${BOX}`);
+    const list = (Array.isArray(all) ? all : []).map(v => ({...v, line: String(v.service?.line_name || '').toUpperCase(), reg: v.vehicle?.name || ''}))
+      .filter(v => LINES.includes(v.line) && v.coordinates);
+    const fleet = await Promise.all(list.map(async v => {
+      if (!v.trip_id) return {v, a: null, why: 'no timetable match from the operator'};
+      try {
+        const a = analyse(v, await getTrip(v.trip_id));
+        return {v, a, why: a ? '' : 'timetable has no stop details'};
+      } catch (e) {return {v, a: null, why: 'timetable lookup failed (' + e.message + ')'};}
+    }));
+    const results = fleet.filter(f => f.a && f.a.status === 'coming').map(f => f.a);
+    render(results, list.length);
+    try {renderNearest(results, fleet);} catch (e) {console.warn('map', e);}
+    renderFleet(fleet);
+    $('err').style.display = 'none';
+    $('updated').textContent = 'Updated ' + hhmm(Date.now()) + ' · ' + list.length + ' X30/25 bus' + (list.length === 1 ? '' : 'es') + ' tracked nearby';
+  } catch (e) {
+    $('err').style.display = 'block';
+    $('err').textContent = 'Couldn\'t reach the live bus data (' + e.message + '). Check your connection, or open the stop pages linked below.';
+    $('updated').textContent = 'Last try ' + hhmm(Date.now());
+  } finally {
+    $('refresh').disabled = false;
+  }
+}
+
+function minsTxt(ms) {
+  const m = Math.round((ms - Date.now()) / 60000);
+  return m <= 0 ? 'Due' : m + '<span> min</span>';
+}
+
+function render(results) {
+  const opts = [];
+  const html = STOPS.map(st => {
+    const buses = results.filter(r => r.at[st.id]).sort((a, b) => a.at[st.id].eta - b.at[st.id].eta).slice(0, 3);
+    const walkBy = Date.now() + st.walk * 60000;
+    buses.forEach(b => {if (b.at[st.id].eta >= walkBy) opts.push({st, b, a: b.at[st.id]});});
+    const rows = buses.map(b => {
+      const a = b.at[st.id], can = a.eta >= walkBy, late = Math.round(b.delay / 60000);
+      // route strip: bus position, stops in between, our stop
+      const n = Math.min(a.stopsAway, 8);
+      const dots = '<em class="bus" title="bus"></em>' + Array.from({length: n}, () => '<i></i><em></em>').join('') + '<i></i><em class="me" title="' + esc(st.name) + '"></em>';
+      return `<div class="row ${can ? '' : 'miss'}">
+        <div class="top"><div><span class="pill ${b.line === 'X30' ? 'x' : ''}">${esc(b.line)}</span>${esc(b.dest)}</div><div class="mins">${minsTxt(a.eta)}</div></div>
+        <div class="strip" aria-hidden="true">${dots}</div>
+        <p class="where">Now nearest <b>${esc(b.nearName)}</b>${b.nearM > 250 ? ' (' + (b.nearM / 1000).toFixed(1) + ' km away)' : ''} · ${a.stopsAway === 0 ? 'next stop is yours' : a.stopsAway + ' stop' + (a.stopsAway === 1 ? '' : 's') + ' before yours'}</p>
+        <p class="where">Due ${hhmm(a.eta)}${a.sbg ? ' · at Southbourne Grove about ' + hhmm(a.sbg) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}${can ? '' : ' · too soon to walk there'}</p>
+      </div>`;
+    }).join('');
+    return `<section class="stop"><h2>${esc(st.name)} <small>${st.walk} min walk</small></h2><p class="where">${esc(st.where)} · usually the ${st.usual}</p>${rows || '<p class="none">No live ' + st.usual + ' heading this way yet. Buses appear once they\'re running towards Rayleigh.</p>'}</section>`;
+  }).join('');
+  $('stops').innerHTML = html;
+
+  // Best choice: earliest at Southbourne Grove, otherwise earliest at the stop
+  opts.sort((x, y) => (x.a.sbg ?? x.a.eta + 15 * 60000) - (y.a.sbg ?? y.a.eta + 15 * 60000));
+  const best = opts[0];
+  if (best) {
+    const leave = Math.round((best.a.eta - Date.now()) / 60000) - best.st.walk;
+    $('answer').textContent = best.st.name;
+    $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>due at the stop ${hhmm(best.a.eta)} · bus is near ${esc(best.b.nearName)}`;
+    setRing(leave, best.b.line);
+  } else {
+    $('answer').textContent = 'No bus to catch yet';
+    $('answerSub').textContent = results.length ? 'The buses heading this way are due too soon to walk to. Check again shortly.' : 'No X30 or 25 is live and heading to Southbourne Grove right now.';
+    setRing(null);
+  }
+}
+
+// The "leave in" ring: full at 10+ minutes, empties as leaving time gets close
+function setRing(leave, line) {
+  const C = 213.6, arc = $('ringArc'), chip = $('chip'), num = $('ringNum');
+  if (leave == null) {
+    arc.style.strokeDashoffset = C;
+    num.innerHTML = '<span>–</span>';
+    chip.className = 'chip idle';
+    chip.textContent = 'Nothing to catch yet';
+    return;
+  }
+  const m = Math.max(0, leave);
+  arc.style.strokeDashoffset = C * (1 - Math.min(m, 10) / 10);
+  arc.style.stroke = m <= 1 ? 'var(--red)' : m <= 3 ? 'var(--amber)' : 'var(--go)';
+  if (m === 0) arc.style.strokeDashoffset = 0; // full red ring = go now
+  num.innerHTML = m === 0 ? '<span>Go</span>' : `<span>${m}<small>min</small></span>`;
+  chip.className = 'chip ' + (m === 0 ? 'now' : m <= 3 ? 'warn' : '');
+  chip.textContent = (m === 0 ? 'Leave now' : `Leave in ${m} min`) + ' · ' + line;
+}
+
+// ---- Nearest bus: words + live map ----
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const compass = h => (h == null || isNaN(h)) ? '' : COMPASS[Math.round(((+h % 360) + 360) % 360 / 45) % 8];
+const km = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
+let map = null, layer = null, fitted = false;
+
+function ensureMap() {
+  if (map || !window.L) return map;
+  map = L.map('map', {zoomControl: true, attributionControl: true, scrollWheelZoom: false}).setView([51.578, 0.635], 13);
+  // No API keys. OSM needs a referring site (works when hosted); Esri works from a local file too.
+  const TILES = {
+    osm: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap contributors'}],
+    esri: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors'}]
+  };
+  const order = location.protocol.startsWith('http') ? ['osm', 'esri'] : ['esri', 'osm'];
+  let which = 0, fails = 0, tiles;
+  const useTiles = () => {
+    if (tiles) map.removeLayer(tiles);
+    const [url, opt] = TILES[order[which]];
+    tiles = L.tileLayer(url, opt).addTo(map);
+    tiles.on('tileerror', () => {if (++fails >= 4 && which < order.length - 1) {which++; fails = 0; useTiles();}});
+  };
+  useTiles();
+  layer = L.layerGroup().addTo(map);
+  return map;
+}
+
+// Plain-English status for any X30/25 on the road
+function describe(f) {
+  const {v, a} = f;
+  const towardsSBG = metres(v.coordinates, SBG);
+  if (a) {
+    const where = (a.nearM < 60 ? 'at ' : 'near ') + a.nearName;
+    if (a.status === 'coming') return {where, why: 'coming your way', good: true};
+    if (a.status === 'passed') return {where, why: 'already past your stops, heading to ' + (a.dest || 'Southend')};
+    if (a.status === 'away') return {where, why: 'going away from Southbourne Grove, to ' + (a.dest || '?')};
+    return {where, why: /southend|leigh|westcliff/i.test(a.dest) ? 'on a route that skips your stops, to ' + a.dest : 'going the other way, to ' + (a.dest || '?')};
+  }
+  // No timetable to go on: judge by position and destination
+  const southend = /southend|leigh|westcliff/i.test(v.destination || '');
+  const closer = Math.min(...STOPS.map(s => metres(s.ll, SBG)));
+  const why = southend ? (towardsSBG < closer - 200 ? 'probably already past your stops, heading to ' + v.destination : 'heading to ' + v.destination + ' (no live timetable, so no countdown)') : 'going to ' + (v.destination || 'unknown');
+  return {where: compass(v.heading) ? 'heading ' + compass(v.heading) : '', why: why + (f.why ? ' — ' + f.why : '')};
+}
+
+function renderNearest(results, fleet) {
+  // Nearest = the approaching bus that's closest to either of his stops
+  let best = null;
+  for (const r of results) for (const st of STOPS) {
+    if (!r.at[st.id]) continue;
+    const d = metres(r.pos, st.ll);
+    if (!best || d < best.d) best = {r, st, d};
+  }
+  if (best) {
+    const {r, st, d} = best, dir = compass(r.heading);
+    const onTop = r.nearM < 60;
+    $('nearBig').innerHTML = `<span class="pill ${r.line === 'X30' ? 'x' : ''}">${esc(r.line)}</span>${onTop ? 'At ' : 'Near '}${esc(r.nearName)}`;
+    $('nearMeta').textContent = [
+      `Between ${r.prevName} and ${r.nextName}`,
+      `${km(d)} from ${st.name} as the crow flies`,
+      dir ? `heading ${dir}` : '',
+      r.age > 90000 ? `position ${Math.round(r.age / 60000)} min old` : 'position just now'
+    ].filter(Boolean).join(' · ');
+  } else if (fleet.length) {
+    // Nothing coming his way: show the closest X30/25 anyway and say why it's no use
+    const c = fleet.map(f => ({f, d: Math.min(...STOPS.map(s => metres(f.v.coordinates, s.ll)))})).sort((a, b) => a.d - b.d)[0];
+    const t = describe(c.f);
+    $('nearBig').innerHTML = `<span class="pill ${c.f.v.line === 'X30' ? 'x' : ''}">${esc(c.f.v.line)}</span>${km(c.d)} away${t.where ? ', ' + esc(t.where) : ''}`;
+    $('nearMeta').textContent = 'Nothing coming your way yet. The closest one is ' + t.why + '.';
+  } else {
+    $('nearBig').textContent = 'No X30 or 25 on the road nearby';
+    $('nearMeta').textContent = 'They show up here once they set off.';
+  }
+
+  if (!ensureMap()) return;
+  layer.clearLayers();
+  const pts = [];
+  for (const st of STOPS) {
+    L.marker([st.ll[1], st.ll[0]], {icon: L.divIcon({className: '', html: `<span class="sdot"></span><span class="stoplbl">${esc(st.name)}</span>`, iconAnchor: [8, 8]}), interactive: false}).addTo(layer);
+    pts.push([st.ll[1], st.ll[0]]);
+  }
+  for (const f of fleet) {
+    const v = f.v, t = describe(f), ok = !!t.good;
+    const html = `<span class="lbl ${v.line === 'X30' ? 'x' : ''} ${ok ? '' : 'far'}">${esc(v.line)}${ok ? '' : ' ↩'}</span>`;
+    L.marker([v.coordinates[1], v.coordinates[0]], {icon: L.divIcon({className: '', html, iconAnchor: [14, 10]})})
+      .bindPopup(`<b>${esc(v.line)}</b> ${esc(t.where)}<br>${esc(t.why)}`)
+      .addTo(layer);
+  }
+  for (const r of results) pts.push([r.pos[1], r.pos[0]]);
+  // Frame his stops and the buses coming his way; after the first fit, only re-frame if the nearest bus has left the view
+  if (!fitted || (best && !map.getBounds().pad(-0.1).contains([best.r.pos[1], best.r.pos[0]]))) {
+    // extra room on the left for the zoom buttons and on the right for stop labels
+    map.fitBounds(pts, {paddingTopLeft: [60, 30], paddingBottomRight: [130, 30], maxZoom: 15});
+    fitted = true;
+  }
+}
+
+function renderFleet(fleet) {
+  const rows = fleet.map(f => ({f, t: describe(f), d: Math.min(...STOPS.map(s => metres(f.v.coordinates, s.ll)))}))
+    .sort((a, b) => a.d - b.d)
+    .map(({f, t, d}) => `<li><span class="pill ${f.v.line === 'X30' ? 'x' : ''}">${esc(f.v.line)}</span>${km(d)} away${t.where ? ', ' + esc(t.where) : ''} — ${esc(t.why)}</li>`);
+  $('fleet').innerHTML = rows.length ? rows.join('') : '<li>None on the road right now.</li>';
+}
+
+for (const st of STOPS) {
+  const el = $('walk_' + st.id), saved = parseInt(store.get('walk_' + st.id), 10);
+  if (!isNaN(saved)) st.walk = saved;
+  el.value = st.walk;
+  el.addEventListener('change', () => {const v = Math.max(0, Math.min(30, parseInt(el.value, 10) || 0)); st.walk = v; el.value = v; store.set('walk_' + st.id, v); load();});
+}
+$('refresh').addEventListener('click', load);
+load();
+setInterval(() => {if (!document.hidden) load();}, 20000);
+document.addEventListener('visibilitychange', () => {if (!document.hidden) load();});
+}
+</script>
+</body>
+</html>
