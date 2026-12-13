@@ -33,6 +33,7 @@ header{padding:20px 0 6px}
 header h1{font-size:21px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.01em}
 header p{margin:2px 0 0;color:var(--mut);font-size:14px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);border-radius:99px;padding:4px;margin-top:14px}
+.seg.dir{margin-top:8px}.seg.dir button{font-size:15px}
 .seg button{border:0;background:transparent;color:var(--mut);min-height:44px;border-radius:99px;font-weight:800;font-size:16px}
 .seg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 2px 8px light-dark(#14213d1a,#0006)}
 .answer{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-top:14px;box-shadow:0 8px 24px light-dark(#14213d0d,#0004)}
@@ -91,6 +92,33 @@ a{color:var(--blue)}
 .sdot{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--go);border:3px solid #fff;box-shadow:0 1px 4px #0005;vertical-align:middle;margin-right:4px}
 .stoplbl{vertical-align:middle;background:#fff;color:#0f6b4a;font:700 12px Manrope,sans-serif;border-radius:99px;padding:1px 8px;white-space:nowrap;display:inline-block;box-shadow:0 1px 4px #0003}
 .fleet{margin:8px 0 4px;padding:0;list-style:none}.fleet li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.alerts{display:grid;gap:8px;margin:12px 0}
+.alert{display:flex;gap:10px;align-items:flex-start;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.4;background:light-dark(#fef3c7,#3a2c0c);color:light-dark(#7c3a06,#fcd34d)}
+.alert.ok{background:var(--goT);color:var(--goInk)}
+.alert.info{background:var(--blueT);color:var(--blue)}
+.alert b{font-weight:800}
+.alert .ico{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:currentColor}
+.alert .ico span{color:light-dark(#fff,#111)}
+.trains{background:var(--card);border:1px solid var(--line);border-radius:20px;margin:12px 0;overflow:hidden}
+.thead{padding:14px 16px 6px}
+.thead h2{font-size:18px;font-weight:800;margin:0}
+.tlist{list-style:none;margin:0;padding:0 16px}
+.tlist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.tdep{font-size:26px;font-weight:800;white-space:nowrap}
+.tdep s{font-size:15px;color:var(--mut);font-weight:600;margin-left:4px}
+.tinfo{font-size:14px;color:var(--mut)}
+.tinfo b{color:var(--ink)}
+.tarr{text-align:right;font-size:14px;color:var(--mut);white-space:nowrap}
+.tarr b{display:block;font-size:22px;font-weight:800;color:var(--ink);line-height:1.1}
+.tarr b.lateT{color:light-dark(#b45309,#fcd34d)}
+.tarr s{font-size:13px}
+.tag{display:inline-block;border-radius:99px;padding:0 8px;font-weight:700;font-size:13px;margin-left:4px}
+.tag.late{background:light-dark(#fef3c7,#3a2c0c);color:light-dark(#92400e,#fcd34d)}
+.tag.bad{background:light-dark(#fde2e3,#3d1518);color:light-dark(#b42318,#ff9b9e)}
+.tag.good{background:var(--goT);color:var(--goInk)}
+.tlist li.gone{grid-template-columns:1fr;font-size:14px;color:light-dark(#b42318,#ff9b9e)}
+.tmsg{margin:0;padding:10px 16px 14px;font-size:14px;color:var(--mut)}
+.tmsg:empty{display:none}
 .err{background:light-dark(#fde2e3,#3d1518);color:light-dark(#7a1111,#ffb3b5);border-radius:16px;padding:12px;margin:12px 0;display:none}
 </style>
 </head>
@@ -108,7 +136,7 @@ a{color:var(--blue)}
     </svg>
   </div>
   <div>
-    <h1>Next bus to Southbourne Grove</h1>
+    <h1 id="title">Next bus to Southbourne Grove</h1>
     <p id="subtitle">X30 or 25 · Grove Road shops or The Chase, Rayleigh</p>
   </div>
 </div></header>
@@ -118,10 +146,14 @@ a{color:var(--blue)}
     <button type="button" role="radio" data-mode="school" aria-checked="true">School</button>
     <button type="button" role="radio" data-mode="station" aria-checked="false">Station</button>
   </div>
+  <div class="seg dir" role="radiogroup" aria-label="Which way are you going?">
+    <button type="button" role="radio" data-dir="to" aria-checked="true">To Westcliff</button>
+    <button type="button" role="radio" data-dir="from" aria-checked="false" id="fromBtn">From Westcliff</button>
+  </div>
   <section class="answer" aria-live="polite">
     <div class="head">
       <div>
-        <p class="k">Next bus at</p>
+        <p class="k" id="kicker">Catch it at</p>
         <p class="walk" id="answer">Checking buses…</p>
       </div>
       <div class="ring" id="ring" aria-hidden="true">
@@ -131,6 +163,17 @@ a{color:var(--blue)}
     </div>
     <span class="chip idle" id="chip">Live positions from bustimes.org</span>
     <p class="sub" id="answerSub"></p>
+  </section>
+
+  <section class="alerts" id="alerts" aria-live="polite" hidden></section>
+
+  <section class="trains" id="trains" hidden>
+    <div class="thead">
+      <h2>Trains to London Liverpool Street</h2>
+      <p class="meta" id="trainsNote">Loading train times…</p>
+    </div>
+    <ul class="tlist" id="trainList"></ul>
+    <p class="tmsg" id="trainMsg"></p>
   </section>
 
   <div class="bar"><span id="updated">Not updated yet</span><button id="refresh">Refresh</button></div>
@@ -148,7 +191,7 @@ a{color:var(--blue)}
   <div id="stops"></div>
 
   <details>
-    <summary>All X30 and 25 buses on the road</summary>
+    <summary>Buses heading your way</summary>
     <ul class="fleet" id="fleet"><li>Loading…</li></ul>
   </details>
 
@@ -165,21 +208,34 @@ a{color:var(--blue)}
 {
 const API = 'https://bustimes.org';
 const LINES = ['25', 'X30'];
-// Southend-bound stops. Coordinates are [lng, lat].
-const MODES = {
-  school: {label: 'X30 or 25 · Grove Road shops or The Chase, Rayleigh', stops: [
-    {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, near The Chase', usual: 'the 25', ll: [0.623023, 51.584471]},
-    {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'the X30', ll: [0.619550, 51.579071]}
-  ]},
-  station: {label: 'X30 or 25 · Rayleigh Railway Station', stops: [
-    {id: 'station', atco: '15001000109', name: 'Rayleigh Station', where: 'Opposite the railway station, Southend-bound side', usual: 'X30 or 25', ll: [0.600937, 51.589297]}
-  ]}
+// Stops and journeys. Coordinates are [lng, lat].
+const SBG = [0.678985, 51.556378]; // Southbourne Grove, by Bridgwater Drive
+const AT = {
+  grove:   {id: 'grove', atco: '15001100112', name: 'Grove Road shops', where: 'Grove Road, shops side', usual: 'the 25', ll: [0.623023, 51.584471]},
+  chase:   {id: 'chase', atco: '15001101706', name: 'The Chase', where: 'Eastwood Road, by The Chase', usual: 'the X30', ll: [0.619550, 51.579071]},
+  station: {id: 'station', atco: '15001000109', name: 'Rayleigh Station', where: 'Opposite the railway station', usual: 'X30 or 25', ll: [0.600937, 51.589297]},
+  sbgHome: {id: 'sbg', atco: '15800518', name: 'Southbourne Grove', where: 'By Bridgwater Drive, Rayleigh-bound side', usual: 'X30 or 25', ll: [0.678966, 51.556792]}
 };
-let mode = (() => {try {return localStorage.getItem('mode') === 'station' ? 'station' : 'school';} catch (e) {return 'school';}})();
-let STOPS = MODES[mode].stops;
-const SBG = [0.678985, 51.556378]; // Southbourne Grove (opp Bridgwater Drive)
-// Box covering Chelmsford/Wickford down to Westcliff, so approaching buses are seen early
-const BOX = 'xmin=0.44&ymin=51.54&xmax=0.72&ymax=51.75';
+const TO_SBG = {name: 'Southbourne Grove', test: s => /southbourne|bridgwater/i.test(s.stop.name) || metres(s.stop.location, SBG) < 700};
+const JOURNEYS = {
+  school: {
+    to:   {title: 'Next bus to Southbourne Grove', sub: 'X30 or 25 · from Grove Road shops or The Chase', board: [AT.grove, AT.chase], dest: TO_SBG},
+    from: {title: 'Next bus home', sub: 'X30 or 25 · Southbourne Grove to Grove Road shops or The Chase', board: [AT.sbgHome],
+           dest: {name: 'Grove Road shops or The Chase', test: s => ['15001100111', '15001101705'].includes(s.stop.atco_code),
+                  label: s => s.stop.atco_code === '15001100111' ? 'Grove Road shops' : 'The Chase'}}
+  },
+  station: {
+    to:   {title: 'Next bus to Southbourne Grove', sub: 'X30 or 25 · from Rayleigh Station', board: [AT.station], dest: TO_SBG},
+    from: {title: 'Next bus to Rayleigh Station', sub: 'X30 or 25 · Southbourne Grove to Rayleigh Station', board: [AT.sbgHome],
+           dest: {name: 'Rayleigh Station', test: s => s.stop.atco_code === '1500IM441' || metres(s.stop.location, [0.601146, 51.589671]) < 150}}
+  }
+};
+const saved = k => {try {return localStorage.getItem(k);} catch (e) {return null;}};
+let mode = saved('mode') === 'station' ? 'station' : 'school';
+let dir = saved('dir') === 'from' ? 'from' : 'to';
+let J = JOURNEYS[mode][dir], STOPS = J.board;
+// Box covering Chelmsford/Wickford down to Southend, so approaching buses are seen early
+const BOX = 'xmin=0.44&ymin=51.52&xmax=0.74&ymax=51.75';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -247,28 +303,25 @@ function analyse(v, trip) {
   const schedHere = ta != null && tb != null ? ta + best.t * (tb - ta) : ta;
   const fix = Date.parse(v.datetime) || Date.now();
   const delay = schedHere != null ? fix - schedHere : (v.delay || 0) * 1000;
-  const sbgIdx = times.findIndex((s, i) => i > best.k && (/southbourne|bridgwater/i.test(s.stop.name) || metres(s.stop.location, SBG) < 700));
   const at = {};
   for (const st of STOPS) {
     const i = times.findIndex(s => s.stop.atco_code === st.atco);
     if (i < 0) continue;
     const passed = i < best.k + 1 && !(i === best.k && best.t < 0.15 && best.d < 60);
     if (passed) continue;
-    if (sbgIdx >= 0 && sbgIdx < i) continue;
+    const j = times.findIndex((s, n) => n > i && J.dest.test(s));
+    if (j < 0) continue; // going the other way, or doesn't reach the destination
     const sched = timeOf(times[i]);
     let eta = sched != null ? sched + delay : null;
     if (eta == null || eta < Date.now()) eta = Date.now() + metres(pos, times[i].stop.location) / 6; // ~22 km/h fallback
-    const sbgSched = sbgIdx > i ? timeOf(times[sbgIdx]) : null;
-    at[st.id] = {eta, stopsAway: Math.max(0, i - best.k - 1), sbg: sbgSched != null ? sbgSched + delay : null};
+    const arrSched = timeOf(times[j]);
+    at[st.id] = {eta, stopsAway: Math.max(0, i - best.k - 1), arr: arrSched != null ? Math.max(arrSched + delay, eta) : null,
+      arrName: J.dest.label ? J.dest.label(times[j]) : J.dest.name, i, j};
   }
-  // Why this bus isn't useful, if it isn't
-  let status = 'coming';
-  if (!Object.keys(at).length) {
-    const mine = STOPS.map(st => times.findIndex(s => s.stop.atco_code === st.atco)).filter(i => i >= 0);
-    status = !mine.length ? 'notmine' : (mine.every(i => i <= best.k) ? 'passed' : 'away');
-  }
+  const status = Object.keys(at).length ? 'coming' : 'no';
   return {status, line: v.line, dest: v.destination || trip.headsign || '', reg: v.reg, nearName: times[near].stop.name, nearM: nd, delay, at, seg: best, idx: times, age: Date.now() - fix,
-    pos, heading: v.heading, prevName: times[best.k].stop.name, nextName: times[best.k + 1].stop.name};
+    pos, heading: v.heading, prevName: times[best.k].stop.name, nextName: times[best.k + 1].stop.name,
+    vid: String(v.id ?? v.vehicle?.url ?? v.trip_id), nextAtco: times[best.k + 1].stop.atco_code, fix};
 }
 
 async function load() {
@@ -287,10 +340,13 @@ async function load() {
     }));
     const results = fleet.filter(f => f.a && f.a.status === 'coming').map(f => f.a);
     render(results, list.length);
-    try {renderNearest(results, fleet);} catch (e) {console.warn('map', e);}
-    renderFleet(fleet);
+    try {renderNearest(results);} catch (e) {console.warn('map', e);}
+    renderFleet(results);
+    record(fleet);
+    renderAlerts(fleet);
+    renderTrains();
     $('err').style.display = 'none';
-    $('updated').textContent = 'Updated ' + hhmm(Date.now()) + ' · ' + list.length + ' X30/25 bus' + (list.length === 1 ? '' : 'es') + ' tracked nearby';
+    $('updated').textContent = 'Updated ' + hhmm(Date.now()) + ' · ' + results.length + ' bus' + (results.length === 1 ? '' : 'es') + ' heading your way';
   } catch (e) {
     $('err').style.display = 'block';
     $('err').textContent = 'Couldn\'t reach the live bus data (' + e.message + '). Check your connection, or open the stop pages linked below.';
@@ -319,24 +375,27 @@ function render(results) {
         <div class="top"><div><span class="pill ${b.line === 'X30' ? 'x' : ''}">${esc(b.line)}</span>${esc(b.dest)}</div><div class="mins">${minsTxt(a.eta)}</div></div>
         <div class="strip" aria-hidden="true">${dots}</div>
         <p class="where">Now nearest <b>${esc(b.nearName)}</b>${b.nearM > 250 ? ' (' + (b.nearM / 1000).toFixed(1) + ' km away)' : ''} · ${a.stopsAway === 0 ? 'next stop is yours' : a.stopsAway + ' stop' + (a.stopsAway === 1 ? '' : 's') + ' before yours'}</p>
-        <p class="where">Due ${hhmm(a.eta)}${a.sbg ? ' · at Southbourne Grove about ' + hhmm(a.sbg) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
+        <p class="where">Due ${hhmm(a.eta)}${a.arr ? ' · at ' + esc(a.arrName) + ' about ' + hhmm(a.arr) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
       </div>`;
     }).join('');
-    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually ${st.usual}</p>${rows || '<p class="none">No live ' + st.usual.replace('the ', '') + ' heading this way yet. Buses appear once they\'re running towards Rayleigh.</p>'}</section>`;
+    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually ${st.usual}</p>${rows || '<p class="none">No ' + st.usual.replace('the ', '') + ' heading this way yet.</p>'}</section>`;
   }).join('');
   $('stops').innerHTML = html;
 
   // Next bus: whichever reaches its stop soonest
   opts.sort((x, y) => x.a.eta - y.a.eta);
   const best = opts[0];
+  BEST = best || null;
   if (best) {
     const mins = Math.round((best.a.eta - Date.now()) / 60000);
+    $('kicker').textContent = 'Catch it at';
     $('answer').textContent = best.st.name;
-    $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>due at the stop ${hhmm(best.a.eta)} · bus is near ${esc(best.b.nearName)}`;
+    $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>due ${hhmm(best.a.eta)}${best.a.arr ? ' · at ' + esc(best.a.arrName) + ' about ' + hhmm(best.a.arr) : ''} · bus is near ${esc(best.b.nearName)}`;
     setRing(mins, best.b.line);
   } else {
-    $('answer').textContent = 'No bus coming yet';
-    $('answerSub').textContent = 'No X30 or 25 is live and heading to Southbourne Grove right now.';
+    $('kicker').textContent = J.title;
+    $('answer').textContent = 'None coming yet';
+    $('answerSub').textContent = 'No X30 or 25 is live and heading to ' + J.dest.name + ' right now. Buses appear here once they set off.';
     setRing(null);
   }
 }
@@ -387,27 +446,8 @@ function ensureMap() {
   return map;
 }
 
-// Plain-English status for any X30/25 on the road
-const yours = () => STOPS.length > 1 ? 'your stops' : 'your stop';
-function describe(f) {
-  const {v, a} = f;
-  const towardsSBG = metres(v.coordinates, SBG);
-  if (a) {
-    const where = (a.nearM < 60 ? 'at ' : 'near ') + a.nearName;
-    if (a.status === 'coming') return {where, why: 'coming your way', good: true};
-    if (a.status === 'passed') return {where, why: 'already past ' + yours() + ', heading to ' + (a.dest || 'Southend')};
-    if (a.status === 'away') return {where, why: 'going away from Southbourne Grove, to ' + (a.dest || '?')};
-    return {where, why: /southend|leigh|westcliff/i.test(a.dest) ? 'on a route that skips ' + yours() + ', to ' + a.dest : 'going the other way, to ' + (a.dest || '?')};
-  }
-  // No timetable to go on: judge by position and destination
-  const southend = /southend|leigh|westcliff/i.test(v.destination || '');
-  const closer = Math.min(...STOPS.map(s => metres(s.ll, SBG)));
-  const why = southend ? (towardsSBG < closer - 200 ? 'probably already past ' + yours() + ', heading to ' + v.destination : 'heading to ' + v.destination + ' (no live timetable, so no countdown)') : 'going to ' + (v.destination || 'unknown');
-  return {where: compass(v.heading) ? 'heading ' + compass(v.heading) : '', why: why + (f.why ? ' — ' + f.why : '')};
-}
-
-function renderNearest(results, fleet) {
-  // Nearest = the approaching bus that's closest to either of his stops
+function renderNearest(results) {
+  // Nearest = the bus heading his way that's closest to its boarding stop
   let best = null;
   for (const r of results) for (const st of STOPS) {
     if (!r.at[st.id]) continue;
@@ -415,24 +455,17 @@ function renderNearest(results, fleet) {
     if (!best || d < best.d) best = {r, st, d};
   }
   if (best) {
-    const {r, st, d} = best, dir = compass(r.heading);
-    const onTop = r.nearM < 60;
-    $('nearBig').innerHTML = `<span class="pill ${r.line === 'X30' ? 'x' : ''}">${esc(r.line)}</span>${onTop ? 'At ' : 'Near '}${esc(r.nearName)}`;
+    const {r, st, d} = best, h = compass(r.heading);
+    $('nearBig').innerHTML = `<span class="pill ${r.line === 'X30' ? 'x' : ''}">${esc(r.line)}</span>${r.nearM < 60 ? 'At ' : 'Near '}${esc(r.nearName)}`;
     $('nearMeta').textContent = [
       `Between ${r.prevName} and ${r.nextName}`,
       `${km(d)} from ${st.name} as the crow flies`,
-      dir ? `heading ${dir}` : '',
+      h ? `heading ${h}` : '',
       r.age > 90000 ? `position ${Math.round(r.age / 60000)} min old` : 'position just now'
     ].filter(Boolean).join(' · ');
-  } else if (fleet.length) {
-    // Nothing coming his way: show the closest X30/25 anyway and say why it's no use
-    const c = fleet.map(f => ({f, d: Math.min(...STOPS.map(s => metres(f.v.coordinates, s.ll)))})).sort((a, b) => a.d - b.d)[0];
-    const t = describe(c.f);
-    $('nearBig').innerHTML = `<span class="pill ${c.f.v.line === 'X30' ? 'x' : ''}">${esc(c.f.v.line)}</span>${km(c.d)} away${t.where ? ', ' + esc(t.where) : ''}`;
-    $('nearMeta').textContent = 'Nothing coming your way yet. The closest one is ' + t.why + '.';
   } else {
-    $('nearBig').textContent = 'No X30 or 25 on the road nearby';
-    $('nearMeta').textContent = 'They show up here once they set off.';
+    $('nearBig').textContent = 'Nothing heading your way yet';
+    $('nearMeta').textContent = 'Buses show up here once they set off towards ' + (STOPS.length > 1 ? 'your stops' : STOPS[0].name) + '.';
   }
 
   if (!ensureMap()) return;
@@ -442,15 +475,14 @@ function renderNearest(results, fleet) {
     L.marker([st.ll[1], st.ll[0]], {icon: L.divIcon({className: '', html: `<span class="sdot"></span><span class="stoplbl">${esc(st.name)}</span>`, iconAnchor: [8, 8]}), interactive: false}).addTo(layer);
     pts.push([st.ll[1], st.ll[0]]);
   }
-  for (const f of fleet) {
-    const v = f.v, t = describe(f), ok = !!t.good;
-    const html = `<span class="lbl ${v.line === 'X30' ? 'x' : ''} ${ok ? '' : 'far'}">${esc(v.line)}${ok ? '' : ' ↩'}</span>`;
-    L.marker([v.coordinates[1], v.coordinates[0]], {icon: L.divIcon({className: '', html, iconAnchor: [14, 10]})})
-      .bindPopup(`<b>${esc(v.line)}</b> ${esc(t.where)}<br>${esc(t.why)}`)
+  for (const r of results) {
+    const first = STOPS.map(st => r.at[st.id]).filter(Boolean).sort((a, b) => a.eta - b.eta)[0];
+    L.marker([r.pos[1], r.pos[0]], {icon: L.divIcon({className: '', html: `<span class="lbl ${r.line === 'X30' ? 'x' : ''}">${esc(r.line)}</span>`, iconAnchor: [14, 10]})})
+      .bindPopup(`<b>${esc(r.line)}</b> near ${esc(r.nearName)}<br>due at your stop ${hhmm(first.eta)}`)
       .addTo(layer);
+    pts.push([r.pos[1], r.pos[0]]);
   }
-  for (const r of results) pts.push([r.pos[1], r.pos[0]]);
-  // Frame his stops and the buses coming his way; after the first fit, only re-frame if the nearest bus has left the view
+  // Frame the stops and the buses coming; after the first fit, only re-frame if the nearest bus has left the view
   if (!fitted || (best && !map.getBounds().pad(-0.1).contains([best.r.pos[1], best.r.pos[0]]))) {
     // extra room on the left for the zoom buttons and on the right for stop labels
     map.fitBounds(pts, {paddingTopLeft: [60, 30], paddingBottomRight: [130, 30], maxZoom: 15});
@@ -458,25 +490,165 @@ function renderNearest(results, fleet) {
   }
 }
 
-function renderFleet(fleet) {
-  const rows = fleet.map(f => ({f, t: describe(f), d: Math.min(...STOPS.map(s => metres(f.v.coordinates, s.ll)))}))
-    .sort((a, b) => a.d - b.d)
-    .map(({f, t, d}) => `<li><span class="pill ${f.v.line === 'X30' ? 'x' : ''}">${esc(f.v.line)}</span>${km(d)} away${t.where ? ', ' + esc(t.where) : ''} — ${esc(t.why)}</li>`);
-  $('fleet').innerHTML = rows.length ? rows.join('') : '<li>None on the road right now.</li>';
+function renderFleet(results) {
+  const rows = results.map(r => ({r, a: STOPS.map(st => ({st, a: r.at[st.id]})).filter(x => x.a).sort((x, y) => x.a.eta - y.a.eta)[0]}))
+    .sort((x, y) => x.a.a.eta - y.a.a.eta)
+    .map(({r, a}) => `<li><span class="pill ${r.line === 'X30' ? 'x' : ''}">${esc(r.line)}</span>near ${esc(r.nearName)} — at ${esc(a.st.name)} ${hhmm(a.a.eta)}</li>`);
+  $('fleet').innerHTML = rows.length ? rows.join('') : '<li>None heading your way right now.</li>';
 }
 
-// School / Station switch
-function setMode(m) {
-  mode = m; STOPS = MODES[m].stops;
-  try {localStorage.setItem('mode', m);} catch (e) {}
-  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-checked', String(b.dataset.mode === m));
-  $('subtitle').textContent = MODES[m].label;
+// ---- Delays: what the bus has picked up, and slow traffic further along the route ----
+// No keyless traffic feed exists, so traffic is read from the buses themselves:
+// a bus on the road ahead that is losing time against its timetable is sitting in traffic.
+let BEST = null;
+const HIST = new Map(); // vehicle id -> [{t, d}] delay readings over the last ~25 min
+function record(fleet) {
+  const cut = Date.now() - 25 * 60000;
+  for (const f of fleet) {
+    if (!f.a) continue;
+    const h = HIST.get(f.a.vid) || [];
+    if (!h.length || f.a.fix > h[h.length - 1].t) h.push({t: f.a.fix, d: f.a.delay});
+    HIST.set(f.a.vid, h.filter(x => x.t >= cut));
+  }
+}
+// minutes lost over roughly the last 5–15 minutes
+function lost(vid) {
+  const h = HIST.get(vid); if (!h || h.length < 2) return null;
+  const last = h[h.length - 1];
+  const past = h.filter(x => last.t - x.t >= 4 * 60000 && last.t - x.t <= 15 * 60000)[0];
+  if (!past) return null;
+  return {g: Math.round((last.d - past.d) / 60000), m: Math.round((last.t - past.t) / 60000)};
+}
+const an = l => (/^(x|8|11|18)/i.test(l) ? 'an ' : 'a ') + esc(l);
+const icon = c => `<span class="ico" aria-hidden="true"><span>${c}</span></span>`;
+let TRAFFIC_EXTRA = 0; // minutes of slow traffic spotted ahead of the bus
+function renderAlerts(fleet) {
+  const box = $('alerts'), out = [];
+  TRAFFIC_EXTRA = 0;
+  if (!BEST) {box.hidden = true; box.innerHTML = ''; return;}
+  const b = BEST.b, a = BEST.a, late = Math.round(b.delay / 60000);
+  if (late >= 3) out.push(['', '!', `This ${esc(b.line)} is <b>running ${late} min late</b> already.`]);
+  else if (late <= -3) out.push(['info', 'i', `This ${esc(b.line)} is running ${-late} min early, so be at the stop in good time.`]);
+  const own = lost(b.vid);
+  if (own && own.g >= 2) {
+    out.push(['', '!', `It's <b>lost ${own.g} min in the last ${own.m} min</b>, so it's in slow traffic near ${esc(b.nearName)}.`]);
+  }
+  // The road still ahead of this bus, from where it is now to where he's getting off
+  const ahead = new Set(b.idx.slice(b.seg.k + 1, a.j + 1).map(s => s.stop.atco_code));
+  const seen = new Set();
+  let haveHistory = !!own;
+  for (const f of fleet) {
+    if (!f.a || f.a.vid === b.vid || !ahead.has(f.a.nextAtco)) continue;
+    const l = lost(f.a.vid);
+    if (l) haveHistory = true;
+    const place = f.a.nearName;
+    if (seen.has(place)) continue;
+    if (l && l.g >= 2) {
+      seen.add(place);
+      TRAFFIC_EXTRA = Math.max(TRAFFIC_EXTRA, l.g);
+      out.push(['', '!', `<b>Slow traffic ahead near ${esc(place)}</b>: ${an(f.v.line)} there has lost ${l.g} min in the last ${l.m} min. Your bus could be held up there too.`]);
+    } else if (Math.round(f.a.delay / 60000) >= 8) {
+      seen.add(place);
+      out.push(['', '!', `${an(f.v.line).replace(/^a/, 'A')} near ${esc(place)}, on the road ahead, is running ${Math.round(f.a.delay / 60000)} min late.`]);
+    }
+  }
+  if (!out.length) out.push(haveHistory ? ['ok', '✓', 'No delays spotted on the route.'] : ['info', 'i', 'Watching the route for traffic. Delays show here after a couple of minutes of bus positions.']);
+  box.innerHTML = out.slice(0, 4).map(([c, i, t]) => `<div class="alert ${c}">${icon(i)}<div>${t}</div></div>`).join('');
+  box.hidden = false;
+}
+
+// ---- Trains from Rayleigh to London Liverpool Street (Station + From Westcliff only) ----
+const RAIL = 'https://national-rail-api.davwheat.dev'; // public Huxley 2 proxy for National Rail Darwin, no key needed
+const CHANGE_MIN = 3; // bus stop is beside the station: minutes from bus to platform
+let railCache = null;
+async function getTrains() {
+  if (railCache && Date.now() - railCache.t < 60000) return railCache.data;
+  const data = await getJSON(`${RAIL}/departures/RLG/to/LST/12?expand=true`);
+  railCache = {t: Date.now(), data};
+  return data;
+}
+// Arrival time at Liverpool Street from the train's own details, for when the board leaves it out
+const arrCache = new Map();
+async function fillArrival(t) {
+  try {
+    if (!arrCache.has(t.sid)) arrCache.set(t.sid, getJSON(`${RAIL}/service/${encodeURIComponent(t.sid)}`));
+    const svc = await arrCache.get(t.sid);
+    const cps = (svc.subsequentCallingPoints || []).flatMap(g => g.callingPoint || []);
+    const lst = cps.find(c => c.crs === 'LST');
+    if (lst) {t.lstSt = lst.st; t.lstEt = /^\d{1,2}:\d{2}$/.test(lst.et || '') ? lst.et : null;}
+  } catch (e) {arrCache.delete(t.sid);}
+}
+const plain = html => {try {return new DOMParser().parseFromString(html, 'text/html').body.textContent.trim();} catch (e) {return '';}};
+async function renderTrains() {
+  const box = $('trains');
+  if (!(mode === 'station' && dir === 'from')) {box.hidden = true; return;}
+  box.hidden = false;
+  let data;
+  try {data = await getTrains();} catch (e) {
+    $('trainsNote').textContent = 'Couldn’t load train times right now.';
+    $('trainList').innerHTML = ''; $('trainMsg').textContent = ''; return;
+  }
+  if (!(mode === 'station' && dir === 'from')) return;
+  const arr = BEST && BEST.a.arr ? BEST.a.arr : null;
+  const ready = (arr || Date.now()) + (arr ? (CHANGE_MIN + TRAFFIC_EXTRA) * 60000 : 0);
+  const trains = (data.trainServices || []).map(t => {
+    const cps = (t.subsequentCallingPoints || []).flatMap(g => g.callingPoint || []);
+    const lst = cps.find(c => c.crs === 'LST');
+    const hhmmRe = /^\d{1,2}:\d{2}$/;
+    const dep = hhmmRe.test(t.etd || '') ? t.etd : t.std;
+    const cancelled = t.isCancelled || /cancel/i.test(t.etd || '');
+    return {
+      std: t.std, dep, depMs: toMs(dep), cancelled, platform: t.platform,
+      status: cancelled ? 'Cancelled' : t.etd === 'On time' ? 'On time' : hhmmRe.test(t.etd || '') ? 'Late' : (t.etd || ''),
+      reason: t.cancelReason || t.delayReason || '',
+      lstSt: lst ? lst.st : null,
+      lstEt: lst ? (hhmmRe.test(lst.et || '') ? lst.et : /cancel/i.test(lst.et || '') ? 'Cancelled' : null) : null,
+      sid: t.serviceIdUrlSafe || t.serviceIdPercentEncoded || t.serviceID
+    };
+  }).filter(t => t.depMs);
+  const ok = trains.filter(t => !t.cancelled && t.depMs >= ready).slice(0, 2);
+  const lastShown = ok.length ? ok[ok.length - 1].depMs : Infinity;
+  const gone = trains.filter(t => t.cancelled && t.depMs >= ready && t.depMs <= lastShown);
+  $('trainsNote').textContent = arr
+    ? `Bus gets to Rayleigh Station about ${hhmm(arr)}${TRAFFIC_EXTRA ? `, maybe ${TRAFFIC_EXTRA} min later with traffic` : ''}. These are the first trains after that.`
+    : 'No bus tracked yet, so these are the next trains from now.';
+  await Promise.all(ok.filter(t => !t.lstSt && t.sid).map(fillArrival));
+  if (!(mode === 'station' && dir === 'from')) return;
+  const rows = [...ok, ...gone].sort((x, y) => x.depMs - y.depMs);
+  $('trainList').innerHTML = rows.map(t => {
+    if (t.cancelled) return `<li class="gone">${esc(t.std)} train is cancelled${t.reason ? ': ' + esc(t.reason) : ''}</li>`;
+    const spare = arr ? Math.round((t.depMs - arr) / 60000) : null;
+    const tag = t.status === 'On time' ? '<span class="tag good">On time</span>' : t.status === 'Late' ? `<span class="tag late">Late</span>` : `<span class="tag late">${esc(t.status)}</span>`;
+    const tight = spare != null && spare < 6 ? ` · <span class="tag bad">only ${spare} min after the bus</span>` : spare != null ? ` · ${spare} min after the bus` : '';
+    return `<li>
+      <div class="tdep">${esc(t.dep)}${t.dep !== t.std ? `<s>${esc(t.std)}</s>` : ''}</div>
+      <div class="tinfo">${t.platform ? `<b>Platform ${esc(t.platform)}</b>` : 'Platform tbc'} ${tag}${tight}${t.reason ? `<br>${esc(t.reason)}` : ''}</div>
+      <div class="tarr">Arrives<br>Liverpool St<b class="${t.lstEt && t.lstEt !== t.lstSt ? 'lateT' : ''}">${esc(t.lstEt && t.lstEt !== 'Cancelled' ? t.lstEt : t.lstSt || 'n/a')}</b>${t.lstEt && t.lstEt !== t.lstSt && t.lstSt ? `<s>${esc(t.lstSt)}</s>` : ''}</div>
+    </li>`;
+  }).join('')
+    || '<li class="gone">No trains to Liverpool Street found after the bus gets in.</li>';
+  const msg = (data.nrccMessages || []).map(m => plain(m.value || m.Value || '')).filter(Boolean)[0];
+  $('trainMsg').textContent = msg ? 'Disruption: ' + msg : '';
+}
+
+// School / Station and direction switches
+function setJourney(m, d) {
+  mode = m; dir = d; J = JOURNEYS[m][d]; STOPS = J.board;
+  try {localStorage.setItem('mode', m); localStorage.setItem('dir', d);} catch (e) {}
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === m));
+  for (const b of document.querySelectorAll('[data-dir]')) b.setAttribute('aria-checked', String(b.dataset.dir === d));
+  $('title').textContent = J.title;
+  $('subtitle').textContent = J.sub;
   fitted = false;
   $('stops').innerHTML = '';
   $('answer').textContent = 'Checking buses…';
+  BEST = null;
+  $('alerts').hidden = true;
+  $('trains').hidden = !(m === 'station' && d === 'from');
 }
-for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => {if (b.dataset.mode !== mode) {setMode(b.dataset.mode); load();}});
-setMode(mode);
+for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => {if (b.dataset.mode !== mode) {setJourney(b.dataset.mode, dir); load();}});
+for (const b of document.querySelectorAll('[data-dir]')) b.addEventListener('click', () => {if (b.dataset.dir !== dir) {setJourney(mode, b.dataset.dir); load();}});
+setJourney(mode, dir);
 $('refresh').addEventListener('click', load);
 load();
 setInterval(() => {if (!document.hidden) load();}, 20000);
