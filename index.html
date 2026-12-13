@@ -33,7 +33,8 @@ header{padding:20px 0 6px}
 header h1{font-size:21px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.01em}
 header p{margin:2px 0 0;color:var(--mut);font-size:14px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);border-radius:99px;padding:4px;margin-top:14px}
-.seg.dir{margin-top:8px}.seg.dir button{font-size:15px}
+.seg.dir{margin-top:14px}.seg.dir button{font-size:15px}
+.seg.dir+.seg{margin-top:8px}
 .seg button{border:0;background:transparent;color:var(--mut);min-height:44px;border-radius:99px;font-weight:800;font-size:16px}
 .seg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 2px 8px light-dark(#14213d1a,#0006)}
 .answer{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-top:14px;box-shadow:0 8px 24px light-dark(#14213d0d,#0004)}
@@ -117,6 +118,16 @@ a{color:var(--blue)}
 .tag.bad{background:light-dark(#fde2e3,#3d1518);color:light-dark(#b42318,#ff9b9e)}
 .tag.good{background:var(--goT);color:var(--goInk)}
 .tlist li.gone{grid-template-columns:1fr;font-size:14px;color:light-dark(#b42318,#ff9b9e)}
+.tleg{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--mut);background:var(--bg);border-radius:12px;padding:8px 10px;margin-top:4px}
+.tleg b{color:var(--ink)}
+.tleg>span:last-child{flex:1 1 0;min-width:0}
+.tleg{flex-wrap:nowrap}
+.roundel{flex:none;width:22px;height:22px;border-radius:50%;border:4px solid #dc241f;position:relative}
+.roundel::after{content:'';position:absolute;left:-7px;right:-7px;top:50%;height:6px;margin-top:-3px;background:#0019a8}
+.line{display:inline-block;border-radius:6px;padding:0 7px;font-weight:700;font-size:13px;color:#fff}
+.tube{padding:4px 16px 16px;border-top:1px solid var(--line)}
+.tube h3{font-size:16px;font-weight:800;margin:12px 0 8px}
+.tube .alert{margin-top:8px}
 .tmsg{margin:0;padding:10px 16px 14px;font-size:14px;color:var(--mut)}
 .tmsg:empty{display:none}
 .err{background:light-dark(#fde2e3,#3d1518);color:light-dark(#7a1111,#ffb3b5);border-radius:16px;padding:12px;margin:12px 0;display:none}
@@ -142,13 +153,13 @@ a{color:var(--blue)}
 </div></header>
 
 <main class="wrap">
-  <div class="seg" role="radiogroup" aria-label="Where are you catching the bus?">
-    <button type="button" role="radio" data-mode="school" aria-checked="true">School</button>
-    <button type="button" role="radio" data-mode="station" aria-checked="false">Station</button>
-  </div>
   <div class="seg dir" role="radiogroup" aria-label="Which way are you going?">
     <button type="button" role="radio" data-dir="to" aria-checked="true">To Westcliff</button>
     <button type="button" role="radio" data-dir="from" aria-checked="false" id="fromBtn">From Westcliff</button>
+  </div>
+  <div class="seg" role="radiogroup" aria-label="Where are you catching the bus?">
+    <button type="button" role="radio" data-mode="school" aria-checked="true">School</button>
+    <button type="button" role="radio" data-mode="station" aria-checked="false">Station</button>
   </div>
   <section class="answer" aria-live="polite">
     <div class="head">
@@ -174,6 +185,10 @@ a{color:var(--blue)}
     </div>
     <ul class="tlist" id="trainList"></ul>
     <p class="tmsg" id="trainMsg"></p>
+    <div class="tube" id="tube" hidden>
+      <h3>Tube to King's Cross St Pancras</h3>
+      <div id="tubeIssues"></div>
+    </div>
   </section>
 
   <div class="bar"><span id="updated">Not updated yet</span><button id="refresh">Refresh</button></div>
@@ -567,6 +582,78 @@ async function getTrains() {
   railCache = {t: Date.now(), data};
   return data;
 }
+// ---- Tube: Liverpool Street to King's Cross St Pancras (TfL Unified API, no key needed) ----
+const TFL = 'https://api.tfl.gov.uk';
+const LVT = '940GZZLULVT', KSX = '940GZZLUKSX';
+const INTERCHANGE_MIN = 5; // train platform to Underground ticket hall at Liverpool Street
+const LINE_COL = {circle: '#ffd329', 'hammersmith-city': '#f491a8', metropolitan: '#9b0058', northern: '#000000', victoria: '#0098d4', piccadilly: '#1c3f94', 'elizabeth': '#6950a1', central: '#e1251b'};
+const LINE_INK = {circle: '#1a1a1a', 'hammersmith-city': '#1a1a1a'};
+const tubeCache = new Map();
+const pad = n => String(n).padStart(2, '0');
+async function planTube(t) {
+  const from = new Date(t.lstMs + INTERCHANGE_MIN * 60000);
+  const key = from.getFullYear() + pad(from.getMonth() + 1) + pad(from.getDate()) + '|' + pad(from.getHours()) + pad(from.getMinutes());
+  try {
+    let c = tubeCache.get(key);
+    if (!c || Date.now() - c.t > 120000) {
+      const [date, time] = key.split('|');
+      c = {t: Date.now(), p: getJSON(`${TFL}/Journey/JourneyResults/${LVT}/to/${KSX}?mode=tube&date=${date}&time=${time}&timeIs=Departing`)};
+      tubeCache.set(key, c);
+    }
+    const res = await c.p;
+    const j = (res.journeys || []).slice().sort((a, b) => Date.parse(a.arrivalDateTime) - Date.parse(b.arrivalDateTime))[0];
+    if (!j) {t.tube = {none: true}; return;}
+    const legs = (j.legs || []).filter(l => l.mode && l.mode.id === 'tube');
+    t.tube = {
+      dep: Date.parse(j.startDateTime), arr: Date.parse(j.arrivalDateTime), mins: j.duration,
+      lines: legs.flatMap(l => (l.routeOptions || []).map(r => ({id: (r.lineIdentifier && r.lineIdentifier.id) || String(r.name || '').toLowerCase().replace(/ & /g, '-').replace(/\s+/g, '-'), name: r.name}))).filter(x => x.name),
+      changes: Math.max(0, legs.length - 1),
+      disruptions: legs.flatMap(l => (l.disruptions || []).map(d => d.description || d.summary)).filter(Boolean)
+    };
+  } catch (e) {tubeCache.delete(key); t.tube = {error: true};}
+}
+function tubeLeg(t) {
+  if (!t.tube) return t.cancelled ? '' : '<div class="tleg"><span class="roundel" aria-hidden="true"></span>Tube times unavailable</div>';
+  if (t.tube.error || t.tube.none) return '<div class="tleg"><span class="roundel" aria-hidden="true"></span>Couldn’t plan the Tube for this train</div>';
+  const tb = t.tube;
+  const lines = [...new Map(tb.lines.map(l => [l.id, l])).values()].map(l => `<span class="line" style="background:${LINE_COL[l.id] || '#555'};color:${LINE_INK[l.id] || '#fff'}">${esc(l.name)}</span>`).join(' ');
+  return `<div class="tleg"><span class="roundel" aria-hidden="true"></span><span>Tube ${hhmm(tb.dep)} ${lines}${tb.changes ? ` (${tb.changes} change${tb.changes > 1 ? 's' : ''})` : ''} → <b>King's Cross St Pancras ${hhmm(tb.arr)}</b> · ${tb.mins} min${tb.disruptions.length ? ' · <span class="tag bad">disruption</span>' : ''}</span></div>`;
+}
+// Problems on the lines he might use; the planner's own disruption notes come first as they're specific to this trip
+let statusCache = null;
+async function renderTubeIssues(trains) {
+  const box = $('tube');
+  const used = new Set(['circle', 'hammersmith-city', 'metropolitan']); // the direct lines between the two stations
+  trains.forEach(t => (t.tube && t.tube.lines || []).forEach(l => used.add(l.id)));
+  const out = [];
+  const trip = [...new Set(trains.flatMap(t => (t.tube && t.tube.disruptions) || []))];
+  trip.forEach(d => out.push(['', '!', `<b>On your Tube journey:</b> ${esc(plain(d))}`]));
+  try {
+    if (!statusCache || Date.now() - statusCache.t > 120000) statusCache = {t: Date.now(), p: getJSON(`${TFL}/Line/${[...used].join(',')}/Status`)};
+    const lines = await statusCache.p;
+    for (const l of lines) {
+      const bad = (l.lineStatuses || []).filter(x => x.statusSeverity !== 10 && (!x.validityPeriods || !x.validityPeriods.length || x.validityPeriods.some(v => v.isNow)));
+      const seen = new Set();
+      for (const x of bad) {
+        const r = plain(x.reason || '');
+        if (seen.has(r)) continue; seen.add(r);
+        const txt = r.replace(/^[A-Z &]+LINE:\s*/i, '');
+        // Stations on his stretch: Liverpool Street, Moorgate, Barbican, Farringdon, King's Cross
+        const mine = /liverpool st|moorgate|barbican|farringdon|king'?s ?cross|st\.? ?pancras/i.test(txt) || !/between/i.test(txt);
+        out.push(mine ? ['', '!', `<b>${esc(l.name)} line: ${esc(x.statusSeverityDescription)}.</b> ${esc(txt)}`]
+                      : ['info', 'i', `${esc(l.name)} line: ${esc(x.statusSeverityDescription.toLowerCase())} elsewhere on the line, probably not between Liverpool Street and King's Cross. ${esc(txt)}`]);
+      }
+    }
+    if (!out.length) out.push(['ok', '✓', 'Good service on the Circle, Hammersmith & City and Metropolitan lines.']);
+  } catch (e) {
+    statusCache = null;
+    out.push(['info', 'i', 'Couldn’t check Tube line status right now.']);
+  }
+  if (!(mode === 'station' && dir === 'from')) return;
+  $('tubeIssues').innerHTML = out.map(([c, i, t]) => `<div class="alert ${c}">${icon(i)}<div>${t}</div></div>`).join('');
+  box.hidden = false;
+}
+
 // Arrival time at Liverpool Street from the train's own details, for when the board leaves it out
 const arrCache = new Map();
 async function fillArrival(t) {
@@ -615,6 +702,12 @@ async function renderTrains() {
   await Promise.all(ok.filter(t => !t.lstSt && t.sid).map(fillArrival));
   if (!(mode === 'station' && dir === 'from')) return;
   const rows = [...ok, ...gone].sort((x, y) => x.depMs - y.depMs);
+  for (const t of ok) {
+    const at = t.lstEt && t.lstEt !== 'Cancelled' ? t.lstEt : t.lstSt;
+    t.lstMs = at ? toMs(at) : null;
+  }
+  await Promise.all(ok.filter(t => t.lstMs).map(t => planTube(t)));
+  if (!(mode === 'station' && dir === 'from')) return;
   $('trainList').innerHTML = rows.map(t => {
     if (t.cancelled) return `<li class="gone">${esc(t.std)} train is cancelled${t.reason ? ': ' + esc(t.reason) : ''}</li>`;
     const spare = arr ? Math.round((t.depMs - arr) / 60000) : null;
@@ -623,12 +716,14 @@ async function renderTrains() {
     return `<li>
       <div class="tdep">${esc(t.dep)}${t.dep !== t.std ? `<s>${esc(t.std)}</s>` : ''}</div>
       <div class="tinfo">${t.platform ? `<b>Platform ${esc(t.platform)}</b>` : 'Platform tbc'} ${tag}${tight}${t.reason ? `<br>${esc(t.reason)}` : ''}</div>
-      <div class="tarr">Arrives<br>Liverpool St<b class="${t.lstEt && t.lstEt !== t.lstSt ? 'lateT' : ''}">${esc(t.lstEt && t.lstEt !== 'Cancelled' ? t.lstEt : t.lstSt || 'n/a')}</b>${t.lstEt && t.lstEt !== t.lstSt && t.lstSt ? `<s>${esc(t.lstSt)}</s>` : ''}</div>
+      ${tubeLeg(t)}
+      <div class="tarr" style="grid-row:1;grid-column:3">Arrives<br>Liverpool St<b class="${t.lstEt && t.lstEt !== t.lstSt ? 'lateT' : ''}">${esc(t.lstEt && t.lstEt !== 'Cancelled' ? t.lstEt : t.lstSt || 'n/a')}</b>${t.lstEt && t.lstEt !== t.lstSt && t.lstSt ? `<s>${esc(t.lstSt)}</s>` : ''}</div>
     </li>`;
   }).join('')
     || '<li class="gone">No trains to Liverpool Street found after the bus gets in.</li>';
   const msg = (data.nrccMessages || []).map(m => plain(m.value || m.Value || '')).filter(Boolean)[0];
   $('trainMsg').textContent = msg ? 'Disruption: ' + msg : '';
+  renderTubeIssues(ok);
 }
 
 // School / Station and direction switches
