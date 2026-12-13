@@ -52,6 +52,13 @@ header p{margin:2px 0 0;color:var(--mut);font-size:14px}
 .chip.warn{background:light-dark(#fef3c7,#3a2c0c);color:light-dark(#92400e,#fcd34d)}
 .chip.now{background:light-dark(#fde2e3,#3d1518);color:light-dark(#b42318,#ff9b9e)}
 .chip.idle{background:var(--bg);color:var(--mut)}
+.est{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}
+.est th,.est td{padding:6px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.est thead th{border-top:0;font-size:12px;font-weight:700;color:var(--mut);padding-top:0}
+.est tbody th{text-align:left;font-weight:600;color:var(--mut);white-space:normal}
+.est td{font-weight:800;font-size:18px;color:var(--ink)}
+.est td.worse{color:light-dark(#b45309,#fcd34d)}
+.est td small{font-size:12px;font-weight:700}
 .answer .sub{margin:10px 0 0;color:var(--mut);font-size:15px}
 .pill{display:inline-block;background:light-dark(#fde7ef,#3b1426);color:light-dark(#a3123f,#ff8fb6);font-weight:800;border-radius:99px;padding:1px 10px;margin-right:6px;font-size:.88em}
 .pill.x{background:var(--blueT);color:var(--blue)}
@@ -128,6 +135,10 @@ a{color:var(--blue)}
 .tube{padding:4px 16px 16px;border-top:1px solid var(--line)}
 .tube h3{font-size:16px;font-weight:800;margin:12px 0 8px}
 .tube .alert{margin-top:8px}
+.pickrow{grid-column:1/-1}
+.catch{display:inline-block;font-size:13px;font-weight:800;border-radius:99px;padding:2px 10px;background:var(--goT);color:var(--goInk)}
+.catch.late{background:light-dark(#fef3c7,#3a2c0c);color:light-dark(#92400e,#fcd34d)}
+.catch.next{background:var(--bg);color:var(--mut)}
 .tmsg{margin:0;padding:10px 16px 14px;font-size:14px;color:var(--mut)}
 .tmsg:empty{display:none}
 .err{background:light-dark(#fde2e3,#3d1518);color:light-dark(#7a1111,#ffb3b5);border-radius:16px;padding:12px;margin:12px 0;display:none}
@@ -354,11 +365,12 @@ async function load() {
       } catch (e) {return {v, a: null, why: 'timetable lookup failed (' + e.message + ')'};}
     }));
     const results = fleet.filter(f => f.a && f.a.status === 'coming').map(f => f.a);
+    record(fleet);
+    for (const r of results) for (const st of STOPS) if (r.at[st.id]) predict(r, r.at[st.id], fleet);
     render(results, list.length);
     try {renderNearest(results);} catch (e) {console.warn('map', e);}
     renderFleet(results);
-    record(fleet);
-    renderAlerts(fleet);
+    renderAlerts();
     renderTrains();
     $('err').style.display = 'none';
     $('updated').textContent = 'Updated ' + hhmm(Date.now()) + ' · ' + results.length + ' bus' + (results.length === 1 ? '' : 'es') + ' heading your way';
@@ -390,7 +402,7 @@ function render(results) {
         <div class="top"><div><span class="pill ${b.line === 'X30' ? 'x' : ''}">${esc(b.line)}</span>${esc(b.dest)}</div><div class="mins">${minsTxt(a.eta)}</div></div>
         <div class="strip" aria-hidden="true">${dots}</div>
         <p class="where">Now nearest <b>${esc(b.nearName)}</b>${b.nearM > 250 ? ' (' + (b.nearM / 1000).toFixed(1) + ' km away)' : ''} · ${a.stopsAway === 0 ? 'next stop is yours' : a.stopsAway + ' stop' + (a.stopsAway === 1 ? '' : 's') + ' before yours'}</p>
-        <p class="where">Due ${hhmm(a.eta)}${a.arr ? ' · at ' + esc(a.arrName) + ' about ' + hhmm(a.arr) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
+        <p class="where">Due ${withTraffic(a.eta, a.etaLate)}${a.arr ? ' · at ' + esc(a.arrName) + ' about ' + withTraffic(a.arr, a.arrLate) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
       </div>`;
     }).join('');
     return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually ${st.usual}</p>${rows || '<p class="none">No ' + st.usual.replace('the ', '') + ' heading this way yet.</p>'}</section>`;
@@ -405,7 +417,7 @@ function render(results) {
     const mins = Math.round((best.a.eta - Date.now()) / 60000);
     $('kicker').textContent = 'Catch it at';
     $('answer').textContent = best.st.name;
-    $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>due ${hhmm(best.a.eta)}${best.a.arr ? ' · at ' + esc(best.a.arrName) + ' about ' + hhmm(best.a.arr) : ''} · bus is near ${esc(best.b.nearName)}`;
+    $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>bus is near ${esc(best.b.nearName)}` + estTable(best);
     setRing(mins, best.b.line);
   } else {
     $('kicker').textContent = J.title;
@@ -516,59 +528,82 @@ function renderFleet(results) {
 // No keyless traffic feed exists, so traffic is read from the buses themselves:
 // a bus on the road ahead that is losing time against its timetable is sitting in traffic.
 let BEST = null;
-const HIST = new Map(); // vehicle id -> [{t, d}] delay readings over the last ~25 min
+const HIST = new Map(); // vehicle id -> [{t, d, next}] delay readings over the last ~25 min
 function record(fleet) {
   const cut = Date.now() - 25 * 60000;
   for (const f of fleet) {
     if (!f.a) continue;
     const h = HIST.get(f.a.vid) || [];
-    if (!h.length || f.a.fix > h[h.length - 1].t) h.push({t: f.a.fix, d: f.a.delay});
+    if (!h.length || f.a.fix > h[h.length - 1].t) h.push({t: f.a.fix, d: f.a.delay, next: f.a.nextAtco});
     HIST.set(f.a.vid, h.filter(x => x.t >= cut));
   }
 }
-// minutes lost over roughly the last 5–15 minutes
-function lost(vid) {
-  const h = HIST.get(vid); if (!h || h.length < 2) return null;
+// Minutes a bus has lost over roughly the last 4–15 minutes, counting only readings
+// taken while it was on the given stretch, so time lost elsewhere doesn't count.
+function lost(vid, stretch) {
+  const h = (HIST.get(vid) || []).filter(x => !stretch || stretch.has(x.next));
+  if (h.length < 2) return null;
   const last = h[h.length - 1];
   const past = h.filter(x => last.t - x.t >= 4 * 60000 && last.t - x.t <= 15 * 60000)[0];
   if (!past) return null;
   return {g: Math.round((last.d - past.d) / 60000), m: Math.round((last.t - past.t) / 60000)};
 }
+// Split the road ahead of a bus into two stretches and look for slow traffic on each:
+//  before = from the bus to his stop (makes the bus later reaching him)
+//  after  = from his stop to where he gets off (makes the journey longer)
+// A slowdown is another 25/X30 on that stretch that has lost 2+ min while on it.
+const CAP = 15;
+function predict(r, a, fleet) {
+  const before = new Set(r.idx.slice(r.seg.k + 1, a.i + 1).map(s => s.stop.atco_code));
+  const after = new Set(r.idx.slice(a.i + 1, a.j + 1).map(s => s.stop.atco_code));
+  const spots = {before: new Map(), after: new Map()};
+  let watched = false;
+  for (const f of fleet) {
+    if (!f.a || f.a.vid === r.vid) continue;
+    const which = before.has(f.a.nextAtco) ? 'before' : after.has(f.a.nextAtco) ? 'after' : null;
+    if (!which) continue;
+    const l = lost(f.a.vid, which === 'before' ? before : after);
+    if (l) watched = true;
+    if (!l || l.g < 2) continue;
+    const prev = spots[which].get(f.a.nearName);
+    if (!prev || l.g > prev.g) spots[which].set(f.a.nearName, {place: f.a.nearName, line: f.v.line, g: l.g, m: l.m});
+  }
+  const sum = m => Math.min(CAP, [...m.values()].reduce((t, x) => t + x.g, 0));
+  a.extraBefore = sum(spots.before);
+  a.extraAfter = sum(spots.after);
+  a.spots = {before: [...spots.before.values()], after: [...spots.after.values()]};
+  a.watched = watched || !!lost(r.vid);
+  a.etaLate = a.eta + a.extraBefore * 60000;                                   // at his stop, allowing for traffic
+  a.arrLate = a.arr ? a.arr + (a.extraBefore + a.extraAfter) * 60000 : null;   // at the other end, allowing for traffic
+}
+// Two estimates side by side: as things stand now, and allowing for delays spotted ahead
+function estTable(o) {
+  const a = o.a, cell = (now, late) => {
+    const d = late ? Math.round((late - now) / 60000) : 0;
+    return `<td>${hhmm(now)}</td><td class="${d >= 1 ? 'worse' : ''}">${hhmm(late || now)}${d >= 1 ? ` <small>+${d}</small>` : ''}</td>`;
+  };
+  return `<table class="est"><thead><tr><th></th><th>Estimate now</th><th>With delays ahead</th></tr></thead><tbody>
+    <tr><th>At ${esc(o.st.name)}</th>${cell(a.eta, a.etaLate)}</tr>
+    ${a.arr ? `<tr><th>At ${esc(a.arrName)}</th>${cell(a.arr, a.arrLate)}</tr>` : ''}
+  </tbody></table>`;
+}
+// "17:26, maybe 17:29 with traffic"
+const withTraffic = (t, late) => hhmm(t) + (late && Math.round((late - t) / 60000) >= 1 ? ` (${hhmm(late)} with delays ahead)` : '');
+const An = l => an(l).replace(/^a/, 'A');
 const an = l => (/^(x|8|11|18)/i.test(l) ? 'an ' : 'a ') + esc(l);
 const icon = c => `<span class="ico" aria-hidden="true"><span>${c}</span></span>`;
-let TRAFFIC_EXTRA = 0; // minutes of slow traffic spotted ahead of the bus
-function renderAlerts(fleet) {
+function renderAlerts() {
   const box = $('alerts'), out = [];
-  TRAFFIC_EXTRA = 0;
   if (!BEST) {box.hidden = true; box.innerHTML = ''; return;}
-  const b = BEST.b, a = BEST.a, late = Math.round(b.delay / 60000);
-  if (late >= 3) out.push(['', '!', `This ${esc(b.line)} is <b>running ${late} min late</b> already.`]);
+  const b = BEST.b, a = BEST.a, st = BEST.st, late = Math.round(b.delay / 60000);
+  if (late >= 3) out.push(['', '!', `This ${esc(b.line)} is <b>running ${late} min late</b> already. Both estimates above include that.`]);
   else if (late <= -3) out.push(['info', 'i', `This ${esc(b.line)} is running ${-late} min early, so be at the stop in good time.`]);
   const own = lost(b.vid);
-  if (own && own.g >= 2) {
-    out.push(['', '!', `It's <b>lost ${own.g} min in the last ${own.m} min</b>, so it's in slow traffic near ${esc(b.nearName)}.`]);
-  }
-  // The road still ahead of this bus, from where it is now to where he's getting off
-  const ahead = new Set(b.idx.slice(b.seg.k + 1, a.j + 1).map(s => s.stop.atco_code));
-  const seen = new Set();
-  let haveHistory = !!own;
-  for (const f of fleet) {
-    if (!f.a || f.a.vid === b.vid || !ahead.has(f.a.nextAtco)) continue;
-    const l = lost(f.a.vid);
-    if (l) haveHistory = true;
-    const place = f.a.nearName;
-    if (seen.has(place)) continue;
-    if (l && l.g >= 2) {
-      seen.add(place);
-      TRAFFIC_EXTRA = Math.max(TRAFFIC_EXTRA, l.g);
-      out.push(['', '!', `<b>Slow traffic ahead near ${esc(place)}</b>: ${an(f.v.line)} there has lost ${l.g} min in the last ${l.m} min. Your bus could be held up there too.`]);
-    } else if (Math.round(f.a.delay / 60000) >= 8) {
-      seen.add(place);
-      out.push(['', '!', `${an(f.v.line).replace(/^a/, 'A')} near ${esc(place)}, on the road ahead, is running ${Math.round(f.a.delay / 60000)} min late.`]);
-    }
-  }
-  if (!out.length) out.push(haveHistory ? ['ok', '✓', 'No delays spotted on the route.'] : ['info', 'i', 'Watching the route for traffic. Delays show here after a couple of minutes of bus positions.']);
-  box.innerHTML = out.slice(0, 4).map(([c, i, t]) => `<div class="alert ${c}">${icon(i)}<div>${t}</div></div>`).join('');
+  if (own && own.g >= 2) out.push(['', '!', `It's <b>lost ${own.g} min in the last ${own.m} min</b>, so it's in slow traffic near ${esc(b.nearName)} right now.`]);
+  for (const x of a.spots.before) out.push(['', '!', `<b>Before ${esc(st.name)}: slow traffic near ${esc(x.place)}</b>. ${An(x.line)} there has lost ${x.g} min in the last ${x.m} min, so your bus could reach you later.`]);
+  for (const x of a.spots.after) out.push(['', '!', `<b>After you get on: slow traffic near ${esc(x.place)}</b>. ${An(x.line)} there has lost ${x.g} min in the last ${x.m} min, so the journey could take longer.`]);
+  if (!out.length) out.push(a.watched ? ['ok', '✓', 'No delays spotted on the route.'] : ['info', 'i', 'Watching the route for traffic. Delays show here after a few minutes of bus positions.']);
+  box.innerHTML = out.slice(0, 5).map(([c, i, t]) => `<div class="alert ${c}">${icon(i)}<div>${t}</div></div>`).join('');
   box.hidden = false;
 }
 
@@ -677,7 +712,11 @@ async function renderTrains() {
   }
   if (!(mode === 'station' && dir === 'from')) return;
   const arr = BEST && BEST.a.arr ? BEST.a.arr : null;
-  const ready = (arr || Date.now()) + (arr ? (CHANGE_MIN + TRAFFIC_EXTRA) * 60000 : 0);
+  const arrLate = BEST && BEST.a.arrLate ? BEST.a.arrLate : arr;
+  const extra = arr ? Math.round((arrLate - arr) / 60000) : 0;
+  // Two catch points: the bus on its current estimate, and the bus if the delays ahead hit
+  const readyNow = arr ? arr + CHANGE_MIN * 60000 : Date.now();
+  const readyLate = arr ? arrLate + CHANGE_MIN * 60000 : Date.now();
   const trains = (data.trainServices || []).map(t => {
     const cps = (t.subsequentCallingPoints || []).flatMap(g => g.callingPoint || []);
     const lst = cps.find(c => c.crs === 'LST');
@@ -693,11 +732,21 @@ async function renderTrains() {
       sid: t.serviceIdUrlSafe || t.serviceIdPercentEncoded || t.serviceID
     };
   }).filter(t => t.depMs);
-  const ok = trains.filter(t => !t.cancelled && t.depMs >= ready).slice(0, 2);
+  const live = trains.filter(t => !t.cancelled);
+  const iNow = live.findIndex(t => t.depMs >= readyNow);
+  const iLate = live.findIndex(t => t.depMs >= readyLate);
+  // show the train for each estimate, plus the one after as a fallback
+  const ok = iNow < 0 ? [] : live.slice(iNow, Math.min(live.length, Math.max(iNow + 2, (iLate < 0 ? iNow : iLate) + 2), iNow + 4));
+  ok.forEach(t => {
+    const i = live.indexOf(t);
+    t.pick = i === iNow && i === iLate ? (extra ? 'either' : 'now') : i === iNow ? 'now' : i === iLate ? 'late' : 'next';
+  });
   const lastShown = ok.length ? ok[ok.length - 1].depMs : Infinity;
-  const gone = trains.filter(t => t.cancelled && t.depMs >= ready && t.depMs <= lastShown);
-  $('trainsNote').textContent = arr
-    ? `Bus gets to Rayleigh Station about ${hhmm(arr)}${TRAFFIC_EXTRA ? `, maybe ${TRAFFIC_EXTRA} min later with traffic` : ''}. These are the first trains after that.`
+  const gone = trains.filter(t => t.cancelled && t.depMs >= readyNow && t.depMs <= lastShown);
+  $('trainsNote').innerHTML = arr
+    ? (extra
+      ? `Bus gets to Rayleigh Station <b>${hhmm(arr)}</b> on the current estimate, or <b>${hhmm(arrLate)}</b> with the delays ahead. Allowing ${CHANGE_MIN} min to the platform:`
+      : `Bus gets to Rayleigh Station about <b>${hhmm(arr)}</b>, with no delays spotted ahead. Allowing ${CHANGE_MIN} min to the platform:`)
     : 'No bus tracked yet, so these are the next trains from now.';
   await Promise.all(ok.filter(t => !t.lstSt && t.sid).map(fillArrival));
   if (!(mode === 'station' && dir === 'from')) return;
@@ -711,13 +760,22 @@ async function renderTrains() {
   $('trainList').innerHTML = rows.map(t => {
     if (t.cancelled) return `<li class="gone">${esc(t.std)} train is cancelled${t.reason ? ': ' + esc(t.reason) : ''}</li>`;
     const spare = arr ? Math.round((t.depMs - arr) / 60000) : null;
+    const spareLate = arr ? Math.round((t.depMs - arrLate) / 60000) : null;
+    const pick = !arr ? '' : {
+      either: '<span class="catch">Catch this one either way</span>',
+      now: '<span class="catch">Catch this one</span>',
+      late: '<span class="catch late">Catch this one if the delays hit</span>',
+      next: '<span class="catch next">Next train after</span>'
+    }[t.pick] || '';
     const tag = t.status === 'On time' ? '<span class="tag good">On time</span>' : t.status === 'Late' ? `<span class="tag late">Late</span>` : `<span class="tag late">${esc(t.status)}</span>`;
-    const tight = spare != null && spare < 6 ? ` · <span class="tag bad">only ${spare} min after the bus</span>` : spare != null ? ` · ${spare} min after the bus` : '';
-    return `<li>
+    const gap = spare == null ? '' : extra && spareLate !== spare ? `${spare} min after the bus (${spareLate < CHANGE_MIN ? 'you’d miss it if delayed' : spareLate + ' if delayed'})` : `${spare} min after the bus`;
+    const tight = spare == null ? '' : (spareLate < 6 ? ` · <span class="tag bad">${gap}</span>` : ` · ${gap}`);
+    return `<li class="${t.pick === 'next' ? 'nextT' : ''}">
+      ${pick ? `<div class="pickrow">${pick}</div>` : ''}
       <div class="tdep">${esc(t.dep)}${t.dep !== t.std ? `<s>${esc(t.std)}</s>` : ''}</div>
       <div class="tinfo">${t.platform ? `<b>Platform ${esc(t.platform)}</b>` : 'Platform tbc'} ${tag}${tight}${t.reason ? `<br>${esc(t.reason)}` : ''}</div>
       ${tubeLeg(t)}
-      <div class="tarr" style="grid-row:1;grid-column:3">Arrives<br>Liverpool St<b class="${t.lstEt && t.lstEt !== t.lstSt ? 'lateT' : ''}">${esc(t.lstEt && t.lstEt !== 'Cancelled' ? t.lstEt : t.lstSt || 'n/a')}</b>${t.lstEt && t.lstEt !== t.lstSt && t.lstSt ? `<s>${esc(t.lstSt)}</s>` : ''}</div>
+      <div class="tarr" style="grid-row:${pick ? 2 : 1};grid-column:3">Arrives<br>Liverpool St<b class="${t.lstEt && t.lstEt !== t.lstSt ? 'lateT' : ''}">${esc(t.lstEt && t.lstEt !== 'Cancelled' ? t.lstEt : t.lstSt || 'n/a')}</b>${t.lstEt && t.lstEt !== t.lstSt && t.lstSt ? `<s>${esc(t.lstSt)}</s>` : ''}</div>
     </li>`;
   }).join('')
     || '<li class="gone">No trains to Liverpool Street found after the bus gets in.</li>';
