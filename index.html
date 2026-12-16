@@ -102,6 +102,7 @@ a{color:var(--blue)}
 .fleet{margin:8px 0 4px;padding:0;list-style:none}.fleet li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 .alerts{display:grid;gap:8px;margin:12px 0}
 .alert{display:flex;gap:10px;align-items:flex-start;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.4;background:light-dark(#fef3c7,#3a2c0c);color:light-dark(#7c3a06,#fcd34d)}
+.alert.bad{background:light-dark(#fde2e3,#3d1518);color:light-dark(#9f1c1c,#ffb3b5)}
 .alert.ok{background:var(--goT);color:var(--goInk)}
 .alert.info{background:var(--blueT);color:var(--blue)}
 .alert b{font-weight:800}
@@ -141,6 +142,15 @@ a{color:var(--blue)}
 .catch.next{background:var(--bg);color:var(--mut)}
 .tmsg{margin:0;padding:10px 16px 14px;font-size:14px;color:var(--mut)}
 .tmsg:empty{display:none}
+.row.div .top,.row.div .strip,.row.div .where{opacity:.6}
+.divnote.risk{color:light-dark(#92400e,#fcd34d)}
+.divnote{margin:0 0 6px;font-size:14px;font-weight:700;color:light-dark(#b42318,#ff9b9e)}
+.hist{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px;color:var(--mut)}
+.hist:empty{display:none}
+.hist b{color:var(--ink)}
+.hist .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.hchip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-weight:700;font-size:13px;background:var(--goT);color:var(--goInk);white-space:nowrap}
+.hchip.miss{background:light-dark(#fde2e3,#3d1518);color:light-dark(#b42318,#ff9b9e)}
 .err{background:light-dark(#fde2e3,#3d1518);color:light-dark(#7a1111,#ffb3b5);border-radius:16px;padding:12px;margin:12px 0;display:none}
 </style>
 </head>
@@ -347,7 +357,8 @@ function analyse(v, trip) {
   const status = Object.keys(at).length ? 'coming' : 'no';
   return {status, line: v.line, dest: v.destination || trip.headsign || '', reg: v.reg, nearName: times[near].stop.name, nearM: nd, delay, at, seg: best, idx: times, age: Date.now() - fix,
     pos, heading: v.heading, prevName: times[best.k].stop.name, nextName: times[best.k + 1].stop.name,
-    vid: String(v.id ?? v.vehicle?.url ?? v.trip_id), nextAtco: times[best.k + 1].stop.atco_code, fix};
+    vid: String(v.id ?? v.vehicle?.url ?? v.trip_id), nextAtco: times[best.k + 1].stop.atco_code, fix,
+    jid: v.journey_id, offM: best.d};
 }
 
 async function load() {
@@ -365,6 +376,8 @@ async function load() {
       } catch (e) {return {v, a: null, why: 'timetable lookup failed (' + e.message + ')'};}
     }));
     const results = fleet.filter(f => f.a && f.a.status === 'coming').map(f => f.a);
+    learnServices(list);
+    await Promise.all(results.map(checkLive));
     record(fleet);
     for (const r of results) for (const st of STOPS) if (r.at[st.id]) predict(r, r.at[st.id], fleet);
     render(results, list.length);
@@ -372,6 +385,7 @@ async function load() {
     renderFleet(results);
     renderAlerts();
     renderTrains();
+    checkHistory();
     $('err').style.display = 'none';
     $('updated').textContent = 'Updated ' + hhmm(Date.now()) + ' · ' + results.length + ' bus' + (results.length === 1 ? '' : 'es') + ' heading your way';
   } catch (e) {
@@ -389,6 +403,7 @@ function minsTxt(ms) {
 }
 
 function render(results) {
+  LAST_RESULTS = results;
   const opts = [];
   const html = STOPS.map(st => {
     const buses = results.filter(r => r.at[st.id]).sort((a, b) => a.at[st.id].eta - b.at[st.id].eta).slice(0, 3);
@@ -398,24 +413,29 @@ function render(results) {
       // route strip: bus position, stops in between, our stop
       const n = Math.min(a.stopsAway, 8);
       const dots = '<em class="bus" title="bus"></em>' + Array.from({length: n}, () => '<i></i><em></em>').join('') + '<i></i><em class="me" title="' + esc(st.name) + '"></em>';
-      return `<div class="row">
+      const risk = !b.div && histRisk(st, b.line);
+      return `<div class="row${b.div ? ' div' : ''}">
+        ${b.div ? `<p class="divnote">Looks off its usual route${b.div.skipped.length ? ': it didn’t go past ' + esc(listNames(b.div.skipped)) : ''}. It may not stop at ${esc(st.name)}.${histInstead(st, b.line)}</p>` : ''}
+        ${risk ? `<p class="divnote risk">Recent ${esc(b.line)}s haven’t been going past this stop, so this one may not either.${histInstead(st, b.line)}</p>` : ''}
         <div class="top"><div><span class="pill ${b.line === 'X30' ? 'x' : ''}">${esc(b.line)}</span>${esc(b.dest)}</div><div class="mins">${minsTxt(a.eta)}</div></div>
         <div class="strip" aria-hidden="true">${dots}</div>
         <p class="where">Now nearest <b>${esc(b.nearName)}</b>${b.nearM > 250 ? ' (' + (b.nearM / 1000).toFixed(1) + ' km away)' : ''} · ${a.stopsAway === 0 ? 'next stop is yours' : a.stopsAway + ' stop' + (a.stopsAway === 1 ? '' : 's') + ' before yours'}</p>
         <p class="where">Due ${withTraffic(a.eta, a.etaLate)}${a.arr ? ' · at ' + esc(a.arrName) + ' about ' + withTraffic(a.arr, a.arrLate) : ''}${late >= 3 ? ' · <span class="late">running ' + late + ' min late</span>' : ''}${b.age > 180000 ? ' · position ' + Math.round(b.age / 60000) + ' min old' : ''}</p>
       </div>`;
     }).join('');
-    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually ${st.usual}</p>${rows || '<p class="none">No ' + st.usual.replace('the ', '') + ' heading this way yet.</p>'}</section>`;
+    return `<section class="stop"><h2>${esc(st.name)}</h2><p class="where">${esc(st.where)} · usually ${st.usual}</p>${rows || '<p class="none">No ' + st.usual.replace('the ', '') + ' heading this way yet.</p>'}<div class="hist" id="hist-${st.id}">${histHTML(st)}</div></section>`;
   }).join('');
   $('stops').innerHTML = html;
 
   // Next bus: whichever reaches its stop soonest
-  opts.sort((x, y) => x.a.eta - y.a.eta);
+  // Buses that look off their route go to the back of the queue
+  const doubt = o => o.b.div ? 2 : histRisk(o.st, o.b.line) ? 1 : 0;
+  opts.sort((x, y) => (doubt(x) - doubt(y)) || x.a.eta - y.a.eta);
   const best = opts[0];
   BEST = best || null;
   if (best) {
     const mins = Math.round((best.a.eta - Date.now()) / 60000);
-    $('kicker').textContent = 'Catch it at';
+    $('kicker').textContent = doubt(best) ? 'Best guess: catch it at' : 'Catch it at';
     $('answer').textContent = best.st.name;
     $('answerSub').innerHTML = `<span class="pill ${best.b.line === 'X30' ? 'x' : ''}">${esc(best.b.line)}</span>bus is near ${esc(best.b.nearName)}` + estTable(best);
     setRing(mins, best.b.line);
@@ -524,6 +544,144 @@ function renderFleet(results) {
   $('fleet').innerHTML = rows.length ? rows.join('') : '<li>None heading your way right now.</li>';
 }
 
+// ---- Is the bus actually going past his stop? ----
+// bustimes.org keeps each journey's GPS trace and marks each timetabled stop with the time
+// the bus actually passed it (within 100 m). Two checks use that:
+//  1. live: has a bus coming his way skipped stops it should already have passed, or is it well off its route?
+//  2. history: did the last few buses due at his stop actually go past it (today and yesterday)?
+const SVC = (() => {try {return JSON.parse(localStorage.getItem('svc') || '{}');} catch (e) {return {};}})();
+function learnServices(list) {
+  let changed = false;
+  for (const v of list) if (v.service_id && SVC[v.line] !== v.service_id) {SVC[v.line] = v.service_id; changed = true;}
+  if (changed) try {localStorage.setItem('svc', JSON.stringify(SVC));} catch (e) {}
+}
+// bustimes' time-aware polyline: triples of (lng, lat, unix time), each delta-encoded
+function decodeTrace(str) {
+  const out = []; let i = 0, a = 0, b = 0, t = 0;
+  // plain arithmetic, not bit operators: timestamps are too big for 32-bit maths
+  const part = () => {let r = 1, sh = 1, c; do {c = str.charCodeAt(i++) - 64; r += c * sh; sh *= 32;} while (c >= 0x1f); const h = Math.floor(r / 2); return r % 2 ? -h - 1 : h;};
+  while (i < str.length) {
+    a += part(); b += part(); t += part();
+    const x = a * 1e-5, y = b * 1e-5;
+    out.push({ll: x > 40 ? [y, x] : [x, y], t: t * 1000}); // [lng, lat]
+  }
+  return out;
+}
+const detCache = new Map();
+function journeyDetails(id, maxAge) {
+  const c = detCache.get(id);
+  if (c && (!maxAge || Date.now() - c.t < maxAge)) return c.p;
+  const p = getJSON(`${API}/api/vehiclejourneys/${id}/details/`);
+  detCache.set(id, {t: Date.now(), p});
+  p.catch(() => detCache.delete(id));
+  return p;
+}
+// closest the GPS trace came to a point, measured along the line between fixes, not just at them
+function closest(trace, ll) {
+  let best = {d: Infinity, t: null};
+  for (let k = 0; k < trace.length; k++) {
+    const p = trace[k], q = trace[k + 1] || p;
+    const pr = project(ll, p.ll, q.ll);
+    if (pr.d < best.d) best = {d: pr.d, t: p.t + pr.t * (q.t - p.t)};
+  }
+  return best;
+}
+const PASS_M = 60;
+const listNames = a => a.length <= 2 ? a.join(' or ') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
+const OFF = new Map(); // vehicle id -> consecutive readings well away from its route
+async function checkLive(r) {
+  r.div = null;
+  const n = (r.offM > 300 ? (OFF.get(r.vid) || 0) + 1 : 0); OFF.set(r.vid, n);
+  let skipped = [];
+  if (r.jid) {
+    try {
+      const d = await journeyDetails(r.jid, 60000);
+      const times = (d.trip && d.trip.times) || [];
+      // stops it should already have passed: between its first recorded stop and where it is now
+      const done = times.map((s, i) => s.actual_departure_time ? i : -1).filter(i => i >= 0);
+      if (done.length) {
+        const first = done[0], last = Math.max(done[done.length - 1], r.seg.k);
+        skipped = times.slice(first, last + 1).filter(s => !s.actual_departure_time && s.stop && s.stop.location)
+          .filter((s, _, arr) => true).map(s => s.stop.name);
+        // only the recent ones matter (the last 4 stops before where it is now)
+        const recent = new Set(times.slice(Math.max(first, last - 3), last + 1).map(s => s.stop && s.stop.name));
+        skipped = skipped.filter(nm => recent.has(nm));
+      }
+    } catch (e) {}
+  }
+  // evidence: two skipped stops, or two readings well off route, or one of each
+  if (skipped.length >= 2 || n >= 2 || (skipped.length >= 1 && r.offM > 200)) r.div = {skipped: [...new Set(skipped)]};
+}
+// History: the last few buses that were due at each of his stops
+let HIST_RES = {}, histAt = 0, histKey = '', LAST_RESULTS = null;
+const ymd = off => {const d = new Date(Date.now() + off * 864e5); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());};
+async function checkHistory() {
+  const key = mode + dir;
+  if (key === histKey && Date.now() - histAt < 5 * 60000) return;
+  histKey = key; histAt = Date.now();
+  const stops = STOPS.slice(), j = J;
+  const ids = LINES.map(l => [l, SVC[l]]).filter(x => x[1]);
+  if (!ids.length) return;
+  let journeys = [];
+  for (const [line, id] of ids) for (const date of [ymd(0), ymd(-1)]) {
+    try {
+      const res = await getJSON(`${API}/api/vehiclejourneys/?service=${id}&date=${date}`);
+      (res.results || []).forEach(x => journeys.push({...x, line}));
+    } catch (e) {}
+  }
+  journeys = journeys.filter(x => Date.parse(x.datetime) < Date.now() - 10 * 60000).sort((a, b) => Date.parse(b.datetime) - Date.parse(a.datetime));
+  const out = {};
+  stops.forEach(st => out[st.id] = []);
+  for (const x of journeys.slice(0, 24)) {
+    if (stops.every(st => out[st.id].length >= 4)) break;
+    let d; try {d = await journeyDetails(x.id);} catch (e) {continue;}
+    const times = (d.trip && d.trip.times) || [];
+    const trace = decodeTrace(d.time_aware_polyline || '');
+    if (trace.length < 5) continue;
+    for (const st of stops) {
+      if (out[st.id].length >= 4) continue;
+      const i = times.findIndex(s => s.stop && s.stop.atco_code === st.atco);
+      if (i < 0 || times.findIndex((s, n) => n > i && j.dest.test(s)) < 0) continue; // not due here, or going the other way
+      const near = closest(trace, st.ll);
+      const ok = near.d <= PASS_M;
+      // only judge a miss if the bus clearly carried on past this point of its route
+      const carriedOn = times.slice(i + 1).some(s => s.actual_departure_time);
+      if (!ok && !carriedOn) continue;
+      const instead = stops.filter(o => o.id !== st.id && closest(trace, o.ll).d <= PASS_M).map(o => o.name);
+      out[st.id].push({line: x.line, ok, when: ok ? near.t : null, due: times[i].aimed_departure_time || times[i].aimed_arrival_time, day: x.date !== ymd(0) ? 'yesterday' : '', instead});
+    }
+  }
+  if (histKey !== key) return;
+  HIST_RES = out;
+  if (LAST_RESULTS) render(LAST_RESULTS); else for (const st of stops) {const el = $('hist-' + st.id); if (el) el.innerHTML = histHTML(st);}
+  renderAlerts();
+}
+function histHTML(st) {
+  const h = HIST_RES[st.id];
+  if (!h || !h.length) return '';
+  const chips = h.map(e => `<span class="hchip ${e.ok ? '' : 'miss'}">${e.ok ? '✓' : '✗'} ${esc(e.line)} ${esc(e.ok ? hhmm(e.when) : e.due || '')}${e.day ? ' yday' : ''}</span>`).join('');
+  return `<b>Did recent buses go past this stop?</b><div class="chips">${chips}</div>`;
+}
+// has this line mostly been missing this stop lately?
+function histRisk(st, line) {
+  const h = (HIST_RES[st.id] || []).filter(e => e.line === line).slice(0, 3);
+  return h.length >= 2 && h.filter(e => !e.ok).length >= 2;
+}
+// where recent buses of this line went instead of this stop
+function histInstead(st, line) {
+  const i = [...new Set((HIST_RES[st.id] || []).filter(e => e.line === line && !e.ok).slice(0, 3).flatMap(e => e.instead))];
+  return i.length ? ` Recent ones went past ${esc(listNames(i))} instead.` : '';
+}
+function histSummary(st) {
+  const h = HIST_RES[st.id];
+  if (!h || h.length < 2) return '';
+  const recent = h.slice(0, 3), missed = recent.filter(e => !e.ok);
+  if (missed.length < 2) return '';
+  const lines = [...new Set(missed.map(e => e.line))].join(' and ');
+  const inst = [...new Set(missed.flatMap(e => e.instead))];
+  return `<b>${missed.length} of the last ${recent.length} buses didn’t go past ${esc(st.name)}</b> (${esc(lines)}). They may be on a diversion${inst.length ? `, and went past ${esc(listNames(inst))} instead` : ''}.`;
+}
+
 // ---- Delays: what the bus has picked up, and slow traffic further along the route ----
 // No keyless traffic feed exists, so traffic is read from the buses themselves:
 // a bus on the road ahead that is losing time against its timetable is sitting in traffic.
@@ -602,6 +760,11 @@ function renderAlerts() {
   if (own && own.g >= 2) out.push(['', '!', `It's <b>lost ${own.g} min in the last ${own.m} min</b>, so it's in slow traffic near ${esc(b.nearName)} right now.`]);
   for (const x of a.spots.before) out.push(['', '!', `<b>Before ${esc(st.name)}: slow traffic near ${esc(x.place)}</b>. ${An(x.line)} there has lost ${x.g} min in the last ${x.m} min, so your bus could reach you later.`]);
   for (const x of a.spots.after) out.push(['', '!', `<b>After you get on: slow traffic near ${esc(x.place)}</b>. ${An(x.line)} there has lost ${x.g} min in the last ${x.m} min, so the journey could take longer.`]);
+  if (b.div) out.unshift(['bad', '!', `<b>This ${esc(b.line)} looks to be off its usual route</b>${b.div.skipped.length ? `: it didn’t go past ${esc(listNames(b.div.skipped))}` : `: it’s ${km(b.offM)} from the road it should be on`}. It may not stop at ${esc(st.name)}.`]);
+  for (const s2 of STOPS) {
+    const h = histSummary(s2);
+    if (h) out.unshift(['bad', '!', h]);
+  }
   if (!out.length) out.push(a.watched ? ['ok', '✓', 'No delays spotted on the route.'] : ['info', 'i', 'Watching the route for traffic. Delays show here after a few minutes of bus positions.']);
   box.innerHTML = out.slice(0, 5).map(([c, i, t]) => `<div class="alert ${c}">${icon(i)}<div>${t}</div></div>`).join('');
   box.hidden = false;
